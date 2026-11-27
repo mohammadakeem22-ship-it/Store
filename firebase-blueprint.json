@@ -1,0 +1,440 @@
+{
+  "entities": {
+    "Category": {
+      "title": "Category",
+      "description": "A store product category with an icon or photo.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique category identifier.",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "storeId": {
+          "type": "string",
+          "description": "Store tenant identifier.",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^main-store$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name of the category.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "iconName": {
+          "type": "string",
+          "description": "Lucide icon key for category fallback/display.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "imageUrl": {
+          "type": "string",
+          "description": "Category image URL or compressed data URL.",
+          "maxLength": 450000
+        },
+        "sortOrder": {
+          "type": "number",
+          "description": "Display sort order."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last updated timestamp."
+        },
+        "createdBy": {
+          "type": "string",
+          "description": "UID of admin creator.",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": ["id", "storeId", "name", "iconName", "imageUrl", "sortOrder", "createdAt", "updatedAt", "createdBy"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "A store product with current price, measurement unit, and update metadata.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique product identifier.",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "storeId": {
+          "type": "string",
+          "description": "Store tenant identifier.",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^main-store$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Product display name.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "nameLower": {
+          "type": "string",
+          "description": "Lowercase product name for search.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "description": "Optional product description.",
+          "maxLength": 600
+        },
+        "categoryId": {
+          "type": "string",
+          "description": "Parent category ID.",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "categoryName": {
+          "type": "string",
+          "description": "Denormalized category name.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "currentPrice": {
+          "type": "number",
+          "description": "Current selling price in INR."
+        },
+        "previousPrice": {
+          "type": "number",
+          "description": "Previous selling price in INR before last update."
+        },
+        "priceChange": {
+          "type": "number",
+          "description": "Signed difference between currentPrice and previousPrice."
+        },
+        "measurementType": {
+          "type": "string",
+          "description": "Measurement unit identifier.",
+          "enum": [
+            "per_kg",
+            "per_gram",
+            "per_100g",
+            "per_250g",
+            "per_500g",
+            "per_packet",
+            "per_piece",
+            "per_litre",
+            "per_ml",
+            "per_box",
+            "per_dozen",
+            "custom"
+          ],
+          "maxLength": 24
+        },
+        "unitLabel": {
+          "type": "string",
+          "description": "Display label for measurement unit (e.g. KG, Packet, or custom unit).",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "imageUrl": {
+          "type": "string",
+          "description": "Product image URL or compressed data URL.",
+          "maxLength": 450000
+        },
+        "inStock": {
+          "type": "boolean",
+          "description": "Whether the product is currently in stock (true) or out of stock (false)."
+        },
+        "dateAddedIndian": {
+          "type": "string",
+          "description": "Indian date DD/MM/YYYY when added.",
+          "minLength": 8,
+          "maxLength": 12
+        },
+        "dateUpdatedIndian": {
+          "type": "string",
+          "description": "Indian date DD/MM/YYYY of last price/product update.",
+          "minLength": 8,
+          "maxLength": 12
+        },
+        "timeUpdatedIndian": {
+          "type": "string",
+          "description": "Indian time in Asia/Kolkata of last update.",
+          "minLength": 4,
+          "maxLength": 24
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        },
+        "createdBy": {
+          "type": "string",
+          "description": "UID of creator admin.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "UID of updater admin.",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "id",
+        "storeId",
+        "name",
+        "nameLower",
+        "description",
+        "categoryId",
+        "categoryName",
+        "currentPrice",
+        "previousPrice",
+        "priceChange",
+        "measurementType",
+        "unitLabel",
+        "imageUrl",
+        "dateAddedIndian",
+        "dateUpdatedIndian",
+        "timeUpdatedIndian",
+        "createdAt",
+        "updatedAt",
+        "createdBy",
+        "updatedBy"
+      ]
+    },
+    "PriceHistoryEntry": {
+      "title": "PriceHistoryEntry",
+      "description": "Immutable audit entry recording a product price change.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique price history entry ID.",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "storeId": {
+          "type": "string",
+          "description": "Store tenant identifier.",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^main-store$"
+        },
+        "productId": {
+          "type": "string",
+          "description": "Referenced product ID.",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "productName": {
+          "type": "string",
+          "description": "Product name snapshot at change time.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "unitLabel": {
+          "type": "string",
+          "description": "Measurement unit label.",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "oldPrice": {
+          "type": "number",
+          "description": "Previous price in INR."
+        },
+        "newPrice": {
+          "type": "number",
+          "description": "Updated price in INR."
+        },
+        "difference": {
+          "type": "number",
+          "description": "Signed price change (newPrice - oldPrice)."
+        },
+        "dateIndian": {
+          "type": "string",
+          "description": "Date formatted as DD/MM/YYYY in Asia/Kolkata.",
+          "minLength": 8,
+          "maxLength": 12
+        },
+        "timeIndian": {
+          "type": "string",
+          "description": "Time formatted in Asia/Kolkata.",
+          "minLength": 4,
+          "maxLength": 24
+        },
+        "isoDate": {
+          "type": "string",
+          "description": "YYYY-MM-DD in Asia/Kolkata for filtering.",
+          "minLength": 10,
+          "maxLength": 12
+        },
+        "changedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of change."
+        },
+        "changedBy": {
+          "type": "string",
+          "description": "Admin UID who updated the price.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "changedByEmail": {
+          "type": "string",
+          "description": "Admin email who updated the price.",
+          "maxLength": 120
+        }
+      },
+      "required": [
+        "id",
+        "storeId",
+        "productId",
+        "productName",
+        "unitLabel",
+        "oldPrice",
+        "newPrice",
+        "difference",
+        "dateIndian",
+        "timeIndian",
+        "isoDate",
+        "changedAt",
+        "changedBy",
+        "changedByEmail"
+      ]
+    },
+    "WorkerAccount": {
+      "title": "WorkerAccount",
+      "description": "Managed store worker account record.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Worker slot identifier.",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "storeId": {
+          "type": "string",
+          "description": "Store tenant identifier.",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^main-store$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Worker display name.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "stationLabel": {
+          "type": "string",
+          "description": "Worker role or counter station label.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "email": {
+          "type": "string",
+          "description": "Assigned Google email for worker sign-in.",
+          "maxLength": 120
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether worker account is enabled."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        },
+        "managedBy": {
+          "type": "string",
+          "description": "Admin UID managing this worker.",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "id",
+        "storeId",
+        "displayName",
+        "stationLabel",
+        "email",
+        "active",
+        "createdAt",
+        "updatedAt",
+        "managedBy"
+      ]
+    },
+    "AdminMember": {
+      "title": "AdminMember",
+      "description": "Authorized store administrator document.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "email": {
+          "type": "string",
+          "description": "Verified Google email.",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["uid", "email", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/Category" },
+      "description": "Store product categories."
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Store catalog products with real-time pricing."
+    },
+    "/priceHistory/{historyId}": {
+      "schema": { "$ref": "#/entities/PriceHistoryEntry" },
+      "description": "Immutable log of product price updates."
+    },
+    "/workers/{workerId}": {
+      "schema": { "$ref": "#/entities/WorkerAccount" },
+      "description": "Managed store worker accounts (PII restricted to admin or owner email)."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminMember" },
+      "description": "Authorized store administrator accounts."
+    }
+  }
+}

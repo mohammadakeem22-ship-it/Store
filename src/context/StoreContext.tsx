@@ -1,0 +1,496 @@
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import {
+  collection,
+  doc,
+  getDoc,
+  onSnapshot,
+  orderBy,
+  query,
+  where,
+} from 'firebase/firestore';
+import { auth, db, googleProvider, handleFirestoreError } from '../firebase/config';
+import {
+  ADMIN_EMAIL,
+  AppTab,
+  OperationType,
+  STORE_ID,
+  type PriceHistoryEntry,
+  type StoreCategory,
+  type StoreProduct,
+  type WorkerAccount,
+  type WorkerSessionInfo,
+} from '../types/store';
+import { seedInitialStoreData } from '../services/storeService';
+
+export interface ToastMessage {
+  id: string;
+  title: string;
+  detail?: string;
+  tone: 'info' | 'success' | 'warning' | 'error';
+}
+
+interface StoreContextValue {
+  user: User | null;
+  authReady: boolean;
+  isAdmin: boolean;
+  isWorkerPortal: boolean;
+  workerSession: WorkerSessionInfo | null;
+  workerError: string | null;
+  workers: WorkerAccount[];
+  generatedWorkerLinks: Record<string, string>;
+  registerGeneratedWorkerLink: (workerId: string, url: string) => void;
+  activeTab: AppTab;
+  setActiveTab: (tab: AppTab) => void;
+  theme: 'light' | 'dark';
+  toggleTheme: () => void;
+  categories: StoreCategory[];
+  products: StoreProduct[];
+  priceHistory: PriceHistoryEntry[];
+  dataLoading: boolean;
+  seeding: boolean;
+  adminUnlockToken: string | null;
+  setAdminUnlockToken: (token: string | null) => void;
+  signInWithGoogle: () => Promise<void>;
+  logout: () => Promise<void>;
+  toasts: ToastMessage[];
+  pushToast: (toast: Omit<ToastMessage, 'id'>) => void;
+  dismissToast: (id: string) => void;
+  triggerSeedStore: () => Promise<void>;
+}
+
+const StoreContext = createContext<StoreContextValue | null>(null);
+
+function readWorkerTokenFromUrl(): string {
+  if (typeof window === 'undefined') return '';
+  const params = new URLSearchParams(window.location.search);
+  return (params.get('worker') || '').trim();
+}
+
+export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [workerToken] = useState<string>(() => readWorkerTokenFromUrl());
+  const isWorkerPortal = workerToken.length > 0;
+
+  const [user, setUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(() => isWorkerPortal);
+  const [isAdminDoc, setIsAdminDoc] = useState(false);
+
+  const [workerSession, setWorkerSession] = useState<WorkerSessionInfo | null>(null);
+  const [workerError, setWorkerError] = useState<string | null>(null);
+  const [workers, setWorkers] = useState<WorkerAccount[]>([]);
+  const [generatedWorkerLinks, setGeneratedWorkerLinks] = useState<Record<string, string>>({});
+
+  const [activeTab, setActiveTabState] = useState<AppTab>(AppTab.CATALOG);
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = window.localStorage.getItem('smart_store_theme');
+      if (saved === 'dark' || saved === 'light') return saved;
+    }
+    return 'light';
+  });
+
+  const [categories, setCategories] = useState<StoreCategory[]>([]);
+  const [products, setProducts] = useState<StoreProduct[]>([]);
+  const [priceHistory, setPriceHistory] = useState<PriceHistoryEntry[]>([]);
+  const [dataLoading, setDataLoading] = useState(true);
+  const [seeding, setSeeding] = useState(false);
+
+  // Kept strictly in React state memory (never localStorage)
+  const [adminUnlockToken, setAdminUnlockToken] = useState<string | null>(null);
+  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+
+  const autoSeedAttemptedRef = useRef(false);
+  const previousPricesRef = useRef<Map<string, number>>(new Map());
+  const initialSnapshotDoneRef = useRef(false);
+
+  const setActiveTab = useCallback(
+    (tab: AppTab) => {
+      if (isWorkerPortal && tab !== AppTab.CATALOG && tab !== AppTab.CALCULATOR) {
+        setActiveTabState(AppTab.CATALOG);
+        return;
+      }
+      setActiveTabState(tab);
+    },
+    [isWorkerPortal]
+  );
+
+  const registerGeneratedWorkerLink = useCallback((workerId: string, url: string) => {
+    setGeneratedWorkerLinks((prev) => ({ ...prev, [workerId]: url }));
+  }, []);
+
+  const pushToast = useCallback((toast: Omit<ToastMessage, 'id'>) => {
+    const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    setToasts((prev) => [...prev.slice(-3), { ...toast, id }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 5500);
+  }, []);
+
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theme === 'dark') {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+    try {
+      window.localStorage.setItem('smart_store_theme', theme);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [theme]);
+
+  const toggleTheme = useCallback(() => {
+    setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
+  }, []);
+
+  // Worker special-link mode (NO Google Sign-In, NO Settings page)
+  useEffect(() => {
+    if (!isWorkerPortal) return;
+
+    let cancelled = false;
+
+    const loadWorkerCatalog = async () => {
+      try {
+        const res = await fetch('/api/worker/catalog', {
+          headers: {
+            'X-Worker-Token': workerToken,
+          },
+        });
+        const data = (await res.json()) as {
+          worker?: WorkerSessionInfo;
+          categories?: StoreCategory[];
+          products?: StoreProduct[];
+          error?: string;
+        };
+
+        if (cancelled) return;
+
+        if (!res.ok || !data.worker) {
+          setWorkerError(data.error || 'This worker link is invalid or disabled.');
+          setWorkerSession(null);
+          setDataLoading(false);
+          return;
+        }
+
+        const nextProducts = Array.isArray(data.products) ? data.products : [];
+        if (initialSnapshotDoneRef.current) {
+          for (const item of nextProducts) {
+            const prevPrice = previousPricesRef.current.get(item.id);
+            if (prevPrice !== undefined && Math.abs(prevPrice - item.currentPrice) > 0.001) {
+              const diff = item.currentPrice - prevPrice;
+              const direction = diff > 0 ? 'increased' : 'decreased';
+              pushToast({
+                title: `${item.name} price updated`,
+                detail: `Price ${direction} by ₹${Math.abs(diff)} → ₹${item.currentPrice} / ${item.unitLabel}`,
+                tone: diff > 0 ? 'info' : 'success',
+              });
+            }
+          }
+        } else {
+          initialSnapshotDoneRef.current = true;
+        }
+
+        const nextMap = new Map<string, number>();
+        for (const item of nextProducts) {
+          nextMap.set(item.id, item.currentPrice);
+        }
+        previousPricesRef.current = nextMap;
+
+        setWorkerError(null);
+        setWorkerSession(data.worker);
+        setCategories(Array.isArray(data.categories) ? data.categories : []);
+        setProducts(nextProducts);
+        setDataLoading(false);
+      } catch {
+        if (!cancelled) {
+          setWorkerError('Unable to reach store server. Retrying...');
+          setDataLoading(false);
+        }
+      }
+    };
+
+    loadWorkerCatalog();
+    const interval = setInterval(loadWorkerCatalog, 4000);
+
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [isWorkerPortal, workerToken, pushToast]);
+
+  // Auth listener (skipped in special worker link mode)
+  useEffect(() => {
+    if (isWorkerPortal) {
+      setAuthReady(true);
+      return;
+    }
+
+    const unsub = onAuthStateChanged(auth, async (currentUser) => {
+      setUser(currentUser);
+      setAdminUnlockToken(null);
+      previousPricesRef.current.clear();
+      initialSnapshotDoneRef.current = false;
+
+      if (!currentUser) {
+        setIsAdminDoc(false);
+        setCategories([]);
+        setProducts([]);
+        setPriceHistory([]);
+        setWorkers([]);
+        setDataLoading(false);
+        setAuthReady(true);
+        return;
+      }
+
+      try {
+        const adminSnap = await getDoc(doc(db, 'admins', currentUser.uid));
+        setIsAdminDoc(adminSnap.exists());
+      } catch {
+        setIsAdminDoc(false);
+      }
+      setAuthReady(true);
+    });
+    return () => unsub();
+  }, [isWorkerPortal]);
+
+  const isAdmin = useMemo(() => {
+    if (isWorkerPortal) return false;
+    if (!user || !user.emailVerified) return false;
+    const isBootstrapped = user.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase();
+    return isBootstrapped || isAdminDoc;
+  }, [isWorkerPortal, user, isAdminDoc]);
+
+  const triggerSeedStore = useCallback(async () => {
+    if (!user || !isAdmin || seeding) return;
+    setSeeding(true);
+    try {
+      await seedInitialStoreData(user);
+      pushToast({
+        title: 'Store catalog initialized',
+        detail: 'Default categories and sample items are ready.',
+        tone: 'success',
+      });
+    } catch (err) {
+      pushToast({
+        title: 'Could not initialize store data',
+        detail: err instanceof Error ? err.message : 'Check permissions.',
+        tone: 'error',
+      });
+    } finally {
+      setSeeding(false);
+    }
+  }, [user, isAdmin, seeding, pushToast]);
+
+  // Firestore real-time listeners (only when authenticated in normal app mode)
+  useEffect(() => {
+    if (isWorkerPortal || !authReady || !user) return;
+    setDataLoading(true);
+
+    let catsLoaded = false;
+    let prodsLoaded = false;
+    const checkDone = () => {
+      if (catsLoaded && prodsLoaded) {
+        setDataLoading(false);
+      }
+    };
+
+    const qCats = query(
+      collection(db, 'categories'),
+      where('storeId', '==', STORE_ID),
+      orderBy('sortOrder', 'asc')
+    );
+
+    const unsubCats = onSnapshot(
+      qCats,
+      (snap) => {
+        const list = snap.docs.map((d) => d.data() as StoreCategory);
+        setCategories(list);
+        catsLoaded = true;
+        checkDone();
+
+        // Auto-seed once when admin logs into a brand new empty store
+        if (list.length === 0 && isAdmin && !autoSeedAttemptedRef.current) {
+          autoSeedAttemptedRef.current = true;
+          seedInitialStoreData(user).catch(() => {
+            // Handled cleanly if manual seed needed
+          });
+        }
+      },
+      (err) => {
+        handleFirestoreError(err, OperationType.LIST, 'categories');
+      }
+    );
+
+    const qProds = query(
+      collection(db, 'products'),
+      where('storeId', '==', STORE_ID),
+      orderBy('updatedAt', 'desc')
+    );
+
+    const unsubProds = onSnapshot(
+      qProds,
+      (snap) => {
+        const list = snap.docs.map((d) => d.data() as StoreProduct);
+
+        // Real-time price change notification across devices
+        if (initialSnapshotDoneRef.current) {
+          for (const item of list) {
+            const prevPrice = previousPricesRef.current.get(item.id);
+            if (prevPrice !== undefined && Math.abs(prevPrice - item.currentPrice) > 0.001) {
+              const diff = item.currentPrice - prevPrice;
+              const direction = diff > 0 ? 'increased' : 'decreased';
+              pushToast({
+                title: `${item.name} price updated`,
+                detail: `Price ${direction} by ₹${Math.abs(diff)} → ₹${item.currentPrice} / ${item.unitLabel}`,
+                tone: diff > 0 ? 'info' : 'success',
+              });
+            }
+          }
+        } else {
+          initialSnapshotDoneRef.current = true;
+        }
+
+        const nextMap = new Map<string, number>();
+        for (const item of list) {
+          nextMap.set(item.id, item.currentPrice);
+        }
+        previousPricesRef.current = nextMap;
+
+        setProducts(list);
+        prodsLoaded = true;
+        checkDone();
+      },
+      (err) => {
+        handleFirestoreError(err, OperationType.LIST, 'products');
+      }
+    );
+
+    const qHist = query(
+      collection(db, 'priceHistory'),
+      where('storeId', '==', STORE_ID),
+      orderBy('changedAt', 'desc')
+    );
+
+    const unsubHist = onSnapshot(
+      qHist,
+      (snap) => {
+        setPriceHistory(snap.docs.map((d) => d.data() as PriceHistoryEntry));
+      },
+      (err) => {
+        handleFirestoreError(err, OperationType.LIST, 'priceHistory');
+      }
+    );
+
+    let unsubWorkers: (() => void) | undefined;
+    if (isAdmin) {
+      const qWorkers = query(collection(db, 'workers'), where('storeId', '==', STORE_ID));
+      unsubWorkers = onSnapshot(
+        qWorkers,
+        (snap) => {
+          setWorkers(snap.docs.map((d) => d.data() as WorkerAccount));
+        },
+        (err) => {
+          handleFirestoreError(err, OperationType.LIST, 'workers');
+        }
+      );
+    } else {
+      setWorkers([]);
+    }
+
+    return () => {
+      unsubCats();
+      unsubProds();
+      unsubHist();
+      unsubWorkers?.();
+    };
+  }, [isWorkerPortal, authReady, user, isAdmin, pushToast]);
+
+  // Keep server catalog cache synchronized whenever Admin's Firestore data updates
+  useEffect(() => {
+    if (isWorkerPortal || !isAdmin || !user || dataLoading) return;
+
+    const syncCatalogToServer = async () => {
+      try {
+        const idToken = await user.getIdToken();
+        const serializedProducts = products.map((p) => ({
+          ...p,
+          updatedAtMs: p.updatedAt?.toMillis?.() ?? 0,
+        }));
+        await fetch('/api/admin/sync-catalog', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${idToken}`,
+          },
+          body: JSON.stringify({
+            categories,
+            products: serializedProducts,
+          }),
+        });
+      } catch {
+        // Silent background sync
+      }
+    };
+
+    syncCatalogToServer();
+  }, [isWorkerPortal, isAdmin, user, dataLoading, categories, products]);
+
+  const signInWithGoogle = useCallback(async () => {
+    try {
+      await signInWithPopup(auth, googleProvider);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Sign-in failed.';
+      if (!msg.includes('popup-closed-by-user')) {
+        pushToast({ title: 'Sign-in failed', detail: msg, tone: 'error' });
+      }
+    }
+  }, [pushToast]);
+
+  const logout = useCallback(async () => {
+    setAdminUnlockToken(null);
+    setActiveTabState(AppTab.CATALOG);
+    await signOut(auth);
+  }, []);
+
+  const value: StoreContextValue = {
+    user,
+    authReady,
+    isAdmin,
+    isWorkerPortal,
+    workerSession,
+    workerError,
+    workers,
+    generatedWorkerLinks,
+    registerGeneratedWorkerLink,
+    activeTab,
+    setActiveTab,
+    theme,
+    toggleTheme,
+    categories,
+    products,
+    priceHistory,
+    dataLoading,
+    seeding,
+    adminUnlockToken,
+    setAdminUnlockToken,
+    signInWithGoogle,
+    logout,
+    toasts,
+    pushToast,
+    dismissToast,
+    triggerSeedStore,
+  };
+
+  return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
+};
+
+export function useStore(): StoreContextValue {
+  const ctx = useContext(StoreContext);
+  if (!ctx) throw new Error('useStore must be used inside StoreProvider');
+  return ctx;
+}

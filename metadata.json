@@ -1,0 +1,6 @@
+{
+  "name": "Smart Store Price Manager",
+  "description": "Mobile-first real-time store product catalog, price management, weight calculator, and price history tracker for store admins and workers.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
