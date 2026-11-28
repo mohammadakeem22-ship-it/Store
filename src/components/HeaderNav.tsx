@@ -2,6 +2,7 @@ import React from 'react';
 import {
   Calculator,
   History,
+  LogIn,
   LogOut,
   Moon,
   Settings,
@@ -13,8 +14,16 @@ import { useStore } from '../context/StoreContext';
 import { AppTab } from '../types/store';
 
 export const HeaderNav: React.FC = () => {
-  const { activeTab, setActiveTab, logout, theme, toggleTheme, isWorkerPortal, workerSession } =
-    useStore();
+  const {
+    user,
+    activeTab,
+    setActiveTab,
+    logout,
+    theme,
+    toggleTheme,
+    isWorkerPortal,
+    workerSession,
+  } = useStore();
 
   const allNavItems: { id: AppTab; label: string; shortLabel: string; icon: React.ReactNode }[] = [
     {
@@ -45,7 +54,12 @@ export const HeaderNav: React.FC = () => {
 
   const navItems = isWorkerPortal
     ? allNavItems.filter((item) => item.id === AppTab.CATALOG || item.id === AppTab.CALCULATOR)
-    : allNavItems;
+    : user
+    ? allNavItems
+    : allNavItems.filter((item) => item.id !== AppTab.HISTORY);
+
+  const mobileColsClass =
+    navItems.length === 2 ? 'grid-cols-2' : navItems.length === 3 ? 'grid-cols-3' : 'grid-cols-4';
 
   return (
     <>
@@ -102,14 +116,23 @@ export const HeaderNav: React.FC = () => {
                   </span>
                 </div>
               )
-            ) : (
+            ) : user ? (
               <button
                 type="button"
                 onClick={logout}
-                className="btn-flow-glass min-h-[38px] md:min-h-[40px] px-3 md:px-4 py-1.5 rounded-lg text-[#1d5cd6] dark:text-sky-200 border border-white/50 dark:border-sky-700/60 font-semibold text-xs sm:text-sm inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                className="btn-flow-glass min-h-[38px] md:min-h-[40px] px-3 md:px-4 py-1.5 rounded-full text-[#1d5cd6] dark:text-sky-200 border border-white/50 dark:border-sky-700/60 font-semibold text-xs sm:text-sm inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <LogOut className="w-4 h-4" />
                 <span>Sign Out</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setActiveTab(AppTab.SETTINGS)}
+                className="btn-flow-glass min-h-[38px] md:min-h-[40px] px-3 md:px-4 py-1.5 rounded-full text-[#1d5cd6] dark:text-sky-200 border border-white/50 dark:border-sky-700/60 font-semibold text-xs sm:text-sm inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <LogIn className="w-4 h-4" />
+                <span>Admin</span>
               </button>
             )}
           </div>
@@ -121,7 +144,7 @@ export const HeaderNav: React.FC = () => {
         className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-t border-sky-200/70 dark:border-sky-800/40 pb-safe"
         aria-label="Mobile navigation"
       >
-        <div className={`grid ${isWorkerPortal ? 'grid-cols-2' : 'grid-cols-4'} h-[60px]`}>
+        <div className={`grid ${mobileColsClass} h-[60px]`}>
           {navItems.map((item) => {
             const active = activeTab === item.id;
             return (

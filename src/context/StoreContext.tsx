@@ -238,11 +238,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
       if (!currentUser) {
         setIsAdminDoc(false);
-        setCategories([]);
-        setProducts([]);
         setPriceHistory([]);
         setWorkers([]);
-        setDataLoading(false);
         setAuthReady(true);
         return;
       }
@@ -286,9 +283,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }, [user, isAdmin, seeding, pushToast]);
 
-  // Firestore real-time listeners (only when authenticated in normal app mode)
+  // Public Store Catalog real-time listeners (works with or without login)
   useEffect(() => {
-    if (isWorkerPortal || !authReady || !user) return;
+    if (isWorkerPortal || !authReady) return;
     setDataLoading(true);
 
     let catsLoaded = false;
@@ -314,7 +311,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         checkDone();
 
         // Auto-seed once when admin logs into a brand new empty store
-        if (list.length === 0 && isAdmin && !autoSeedAttemptedRef.current) {
+        if (list.length === 0 && isAdmin && user && !autoSeedAttemptedRef.current) {
           autoSeedAttemptedRef.current = true;
           seedInitialStoreData(user).catch(() => {
             // Handled cleanly if manual seed needed
@@ -370,6 +367,20 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
     );
 
+    return () => {
+      unsubCats();
+      unsubProds();
+    };
+  }, [isWorkerPortal, authReady, isAdmin, user, pushToast]);
+
+  // Authenticated Price History & Admin Workers listeners
+  useEffect(() => {
+    if (isWorkerPortal || !authReady || !user || !user.emailVerified) {
+      setPriceHistory([]);
+      setWorkers([]);
+      return;
+    }
+
     const qHist = query(
       collection(db, 'priceHistory'),
       where('storeId', '==', STORE_ID),
@@ -403,12 +414,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
 
     return () => {
-      unsubCats();
-      unsubProds();
       unsubHist();
       unsubWorkers?.();
     };
-  }, [isWorkerPortal, authReady, user, isAdmin, pushToast]);
+  }, [isWorkerPortal, authReady, user, isAdmin]);
 
   // Keep server catalog cache synchronized whenever Admin's Firestore data updates
   useEffect(() => {

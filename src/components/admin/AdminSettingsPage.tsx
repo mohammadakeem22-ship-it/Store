@@ -1,15 +1,18 @@
 import React, { useState } from 'react';
 import {
   AlertTriangle,
+  ArrowRight,
   ChevronRight,
   Eraser,
   FolderKanban,
   IndianRupee,
   KeyRound,
   Lock,
+  LogOut,
   PackagePlus,
   PackageX,
   ShieldAlert,
+  ShieldCheck,
   Trash2,
   Users,
   X,
@@ -28,9 +31,12 @@ import { WorkerManager } from './WorkerManager';
 
 export const AdminSettingsPage: React.FC = () => {
   const {
+    user,
     isAdmin,
     adminUnlockToken,
     setAdminUnlockToken,
+    signInWithGoogle,
+    logout,
     categories,
     products,
     priceHistory,
@@ -41,13 +47,60 @@ export const AdminSettingsPage: React.FC = () => {
   const [section, setSection] = useState<AdminSettingsSection>(AdminSettingsSection.MENU);
   const [confirmClearHistory, setConfirmClearHistory] = useState(false);
   const [clearingHistory, setClearingHistory] = useState(false);
+  const [signingIn, setSigningIn] = useState(false);
+
+  const handleAdminSignIn = async () => {
+    if (signingIn) return;
+    setSigningIn(true);
+    try {
+      await signInWithGoogle();
+    } finally {
+      setSigningIn(false);
+    }
+  };
+
+  if (!user) {
+    return (
+      <div className="max-w-md mx-auto px-4 py-8 sm:py-12">
+        <div className="relative">
+          <div
+            aria-hidden="true"
+            className="absolute -bottom-4 left-1/2 -translate-x-1/2 w-[85%] h-8 rounded-full bg-blue-600/20 dark:bg-sky-500/15 blur-md"
+          />
+          <div className="clay-stage-card rounded-[2.5rem] p-7 sm:p-8 text-center space-y-5 relative">
+            <div className="w-16 h-16 rounded-3xl clay-puck-blue flex items-center justify-center mx-auto">
+              <ShieldCheck className="w-8 h-8" />
+            </div>
+            <div className="space-y-1.5">
+              <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#2563EB] dark:text-sky-300">
+                Admin Sign In
+              </h1>
+              <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+                Sign in with the store owner Google account to manage categories, items, prices, and worker links.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              disabled={signingIn}
+              onClick={handleAdminSignIn}
+              className="btn-flow-water w-full min-h-[52px] px-6 rounded-full font-display font-bold text-base inline-flex items-center justify-center gap-2.5 disabled:opacity-60 cursor-pointer"
+            >
+              <span>{signingIn ? 'Signing in...' : 'Continue with Google'}</span>
+              <ArrowRight className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   // Non-admin guard
   if (!isAdmin) {
     return (
       <div className="max-w-md mx-auto px-4 py-12">
-        <div className="bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-sky-200/70 dark:border-sky-800/40 rounded-3xl p-8 text-center space-y-3">
-          <div className="w-14 h-14 rounded-2xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto">
+        <div className="clay-stage-card rounded-[2.5rem] p-8 text-center space-y-4">
+          <div className="w-14 h-14 rounded-2xl clay-puck-rose flex items-center justify-center mx-auto">
             <ShieldAlert className="w-7 h-7" />
           </div>
           <h1 className="font-display text-2xl font-extrabold text-slate-900 dark:text-white">
@@ -56,6 +109,14 @@ export const AdminSettingsPage: React.FC = () => {
           <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
             Only the store administrator can open Settings.
           </p>
+          <button
+            type="button"
+            onClick={logout}
+            className="clay-puck-white min-h-[44px] px-5 rounded-full text-sm font-semibold text-slate-800 dark:text-white inline-flex items-center gap-2 cursor-pointer"
+          >
+            <LogOut className="w-4 h-4" />
+            <span>Sign Out</span>
+          </button>
         </div>
       </div>
     );

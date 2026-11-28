@@ -172,10 +172,10 @@ service cloud.firestore {
       allow list, write: if false;
     }
 
-    // Categories
+    // Categories (public storefront read, admin-only write)
     match /categories/{categoryId} {
-      allow get: if isVerifiedUser() && isValidId(categoryId);
-      allow list: if isVerifiedUser() && resource.data.storeId == 'main-store';
+      allow get: if isValidId(categoryId) && existing().storeId == 'main-store';
+      allow list: if existing().storeId == 'main-store';
       allow create: if isVerifiedUser()
         && isValidId(categoryId)
         && isValidCategory(incoming(), categoryId)
@@ -196,10 +196,10 @@ service cloud.firestore {
         && isAdmin();
     }
 
-    // Products
+    // Products (public storefront read, admin-only write)
     match /products/{productId} {
-      allow get: if isVerifiedUser() && isValidId(productId);
-      allow list: if isVerifiedUser() && resource.data.storeId == 'main-store';
+      allow get: if isValidId(productId) && existing().storeId == 'main-store';
+      allow list: if existing().storeId == 'main-store';
       allow create: if isVerifiedUser()
         && isValidId(productId)
         && isValidProduct(incoming(), productId)

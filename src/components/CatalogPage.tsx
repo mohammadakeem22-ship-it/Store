@@ -20,6 +20,7 @@ import { formatINR } from '../utils/formatters';
 import { CategoryIcon } from './CategoryIcon';
 import { ProductCalculatorModal } from './ProductCalculatorModal';
 import { ProductImage } from './ProductImage';
+import { PWAInstallButton } from './PWAInstallButton';
 
 export const CatalogPage: React.FC = () => {
   const {
@@ -121,8 +122,8 @@ export const CatalogPage: React.FC = () => {
             )}
           </div>
 
-          {/* Sort + Theme */}
-          <div className="flex items-center gap-2 shrink-0">
+          {/* Sort + Install App + Theme */}
+          <div className="flex items-center gap-2 shrink-0 flex-wrap">
             <div className="relative flex-1 sm:flex-none">
               <ArrowUpDown className="w-4 h-4 text-[#2563EB] dark:text-sky-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <select
@@ -138,6 +139,8 @@ export const CatalogPage: React.FC = () => {
                 <option value={SortOption.PRICE_HIGH}>Price: High to Low</option>
               </select>
             </div>
+
+            <PWAInstallButton />
 
             <button
               type="button"

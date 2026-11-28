@@ -9,8 +9,8 @@ import { CalculatorPage } from './components/CalculatorPage';
 import { CatalogPage } from './components/CatalogPage';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { HeaderNav } from './components/HeaderNav';
-import { LoginScreen } from './components/LoginScreen';
 import { PriceHistoryPage } from './components/PriceHistoryPage';
+import { OfflineIndicator } from './components/PWAInstallButton';
 import { SplashLoader } from './components/SplashLoader';
 import { ToastContainer } from './components/ToastContainer';
 import { WaterBackdrop } from './components/WaterBackdrop';
@@ -19,7 +19,7 @@ import { StoreProvider, useStore } from './context/StoreContext';
 import { AppTab } from './types/store';
 
 const StoreWorkspace: React.FC = () => {
-  const { authReady, user, activeTab, isWorkerPortal, workerSession, workerError } = useStore();
+  const { authReady, activeTab, isWorkerPortal, workerSession, workerError } = useStore();
   const [splashFinished, setSplashFinished] = useState(false);
 
   const handleSplashComplete = useCallback(() => {
@@ -43,8 +43,8 @@ const StoreWorkspace: React.FC = () => {
               className="min-h-screen flex items-center justify-center p-4 relative text-slate-900 dark:text-slate-100"
             >
               <WaterBackdrop />
-              <div className="max-w-md w-full bg-white/88 dark:bg-slate-900/88 backdrop-blur-md border border-sky-200/70 dark:border-sky-800/40 rounded-3xl p-8 text-center space-y-3 shadow-lg">
-                <div className="w-14 h-14 rounded-2xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto">
+              <div className="max-w-md w-full clay-stage-card rounded-3xl p-8 text-center space-y-3">
+                <div className="w-14 h-14 rounded-2xl clay-puck-rose flex items-center justify-center mx-auto">
                   <ShieldAlert className="w-7 h-7" />
                 </div>
                 <h1 className="font-display text-2xl font-extrabold text-slate-900 dark:text-white">
@@ -83,19 +83,10 @@ const StoreWorkspace: React.FC = () => {
                 </AnimatePresence>
               </main>
 
+              <OfflineIndicator />
               <ToastContainer />
             </motion.div>
           )
-        ) : !user ? (
-          <motion.div
-            key="login"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.35 }}
-          >
-            <WaterBackdrop />
-            <LoginScreen />
-          </motion.div>
         ) : (
           <motion.div
             key="workspace"
@@ -124,6 +115,7 @@ const StoreWorkspace: React.FC = () => {
               </AnimatePresence>
             </main>
 
+            <OfflineIndicator />
             <ToastContainer />
           </motion.div>
         )}
