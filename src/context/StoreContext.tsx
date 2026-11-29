@@ -1,5 +1,12 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import {
+  getRedirectResult,
+  onAuthStateChanged,
+  signInWithPopup,
+  signInWithRedirect,
+  signOut,
+  type User,
+} from 'firebase/auth';
 import {
   collection,
   doc,
@@ -9,11 +16,10 @@ import {
   query,
   where,
 } from 'firebase/firestore';
-import { auth, db, googleProvider, handleFirestoreError } from '../firebase/config';
+import { auth, db, googleProvider } from '../firebase/config';
 import {
   ADMIN_EMAIL,
   AppTab,
-  OperationType,
   STORE_ID,
   type PriceHistoryEntry,
   type StoreCategory,
@@ -51,7 +57,11 @@ interface StoreContextValue {
   seeding: boolean;
   adminUnlockToken: string | null;
   setAdminUnlockToken: (token: string | null) => void;
+  authError: string | null;
+  clearAuthError: () => void;
+  canUseRedirectAuth: boolean;
   signInWithGoogle: () => Promise<void>;
+  signInWithGoogleRedirect: () => Promise<void>;
   logout: () => Promise<void>;
   toasts: ToastMessage[];
   pushToast: (toast: Omit<ToastMessage, 'id'>) => void;
@@ -67,6 +77,76 @@ function readWorkerTokenFromUrl(): string {
   return (params.get('worker') || '').trim();
 }
 
+function isRunningInIframe(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.self !== window.top;
+  } catch {
+    return true;
+  }
+}
+
+function isStandalonePWA(): boolean {
+  if (typeof window === 'undefined') return false;
+  const nav = window.navigator as Navigator & { standalone?: boolean };
+  return (
+    window.matchMedia('(display-mode: standalone)').matches ||
+    nav.standalone === true
+  );
+}
+
+function formatGoogleAuthError(err: unknown): { code: string; message: string } {
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code?: unknown }).code || '')
+      : '';
+  const rawMessage = err instanceof Error ? err.message : 'Google Sign-In failed.';
+  const host = typeof window !== 'undefined' ? window.location.hostname : '';
+
+  if (code === 'auth/popup-blocked' || rawMessage.includes('popup-blocked')) {
+    return {
+      code,
+      message:
+        'Your browser blocked the Google sign-in popup. Allow popups or tap "Sign in with Redirect" below.',
+    };
+  }
+  if (
+    code === 'auth/operation-not-supported-in-this-environment' ||
+    rawMessage.includes('operation-not-supported-in-this-environment')
+  ) {
+    return {
+      code,
+      message:
+        'Popup sign-in is not supported in this app window. Tap "Sign in with Redirect" or open in your main browser.',
+    };
+  }
+  if (code === 'auth/unauthorized-domain' || rawMessage.includes('unauthorized-domain')) {
+    return {
+      code,
+      message: `Domain "${host}" is not authorized in Firebase Auth. Open the authorized store URL or add this domain in Firebase Console → Authentication → Settings → Authorized domains.`,
+    };
+  }
+  if (
+    code === 'auth/popup-closed-by-user' ||
+    code === 'auth/cancelled-popup-request' ||
+    rawMessage.includes('popup-closed-by-user') ||
+    rawMessage.includes('cancelled-popup-request')
+  ) {
+    return {
+      code,
+      message:
+        'The Google sign-in window closed before finishing. Please try again or use Redirect Sign-In below.',
+    };
+  }
+  if (code === 'auth/network-request-failed' || rawMessage.includes('network-request-failed')) {
+    return {
+      code,
+      message: 'Network connection error while contacting Google. Check your connection and try again.',
+    };
+  }
+  return { code, message: rawMessage };
+}
+
 export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [workerToken] = useState<string>(() => readWorkerTokenFromUrl());
   const isWorkerPortal = workerToken.length > 0;
@@ -80,7 +160,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [workers, setWorkers] = useState<WorkerAccount[]>([]);
   const [generatedWorkerLinks, setGeneratedWorkerLinks] = useState<Record<string, string>>({});
 
-  const [activeTab, setActiveTabState] = useState<AppTab>(AppTab.CATALOG);
+  const [activeTab, setActiveTabState] = useState<AppTab>(() => {
+    if (isWorkerPortal || typeof window === 'undefined') return AppTab.CATALOG;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('tab') === AppTab.SETTINGS) return AppTab.SETTINGS;
+    return AppTab.CATALOG;
+  });
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     if (typeof window !== 'undefined') {
       const saved = window.localStorage.getItem('smart_store_theme');
@@ -97,7 +182,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   // Kept strictly in React state memory (never localStorage)
   const [adminUnlockToken, setAdminUnlockToken] = useState<string | null>(null);
+  const [authError, setAuthError] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const canUseRedirectAuth = !isRunningInIframe();
+
+  const clearAuthError = useCallback(() => {
+    setAuthError(null);
+  }, []);
 
   const autoSeedAttemptedRef = useRef(false);
   const previousPricesRef = useRef<Map<string, number>>(new Map());
@@ -223,14 +314,31 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     };
   }, [isWorkerPortal, workerToken, pushToast]);
 
-  // Auth listener (skipped in special worker link mode)
+  // Auth listener & redirect completion (skipped in special worker link mode)
   useEffect(() => {
     if (isWorkerPortal) {
       setAuthReady(true);
       return;
     }
 
+    let cancelled = false;
+    getRedirectResult(auth)
+      .then((result) => {
+        if (!cancelled && result?.user) {
+          setAuthError(null);
+          setActiveTabState(AppTab.SETTINGS);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          const formatted = formatGoogleAuthError(err);
+          setAuthError(formatted.message);
+          setActiveTabState(AppTab.SETTINGS);
+        }
+      });
+
     const unsub = onAuthStateChanged(auth, async (currentUser) => {
+      if (cancelled) return;
       setUser(currentUser);
       setAdminUnlockToken(null);
       previousPricesRef.current.clear();
@@ -244,6 +352,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         return;
       }
 
+      setAuthError(null);
       try {
         const adminSnap = await getDoc(doc(db, 'admins', currentUser.uid));
         setIsAdminDoc(adminSnap.exists());
@@ -252,7 +361,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
       setAuthReady(true);
     });
-    return () => unsub();
+
+    return () => {
+      cancelled = true;
+      unsub();
+    };
   }, [isWorkerPortal]);
 
   const isAdmin = useMemo(() => {
@@ -319,7 +432,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         }
       },
       (err) => {
-        handleFirestoreError(err, OperationType.LIST, 'categories');
+        console.error('Categories snapshot error:', err);
+        catsLoaded = true;
+        checkDone();
       }
     );
 
@@ -363,7 +478,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         checkDone();
       },
       (err) => {
-        handleFirestoreError(err, OperationType.LIST, 'products');
+        console.error('Products snapshot error:', err);
+        prodsLoaded = true;
+        checkDone();
       }
     );
 
@@ -393,7 +510,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setPriceHistory(snap.docs.map((d) => d.data() as PriceHistoryEntry));
       },
       (err) => {
-        handleFirestoreError(err, OperationType.LIST, 'priceHistory');
+        console.error('PriceHistory snapshot error:', err);
       }
     );
 
@@ -406,7 +523,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           setWorkers(snap.docs.map((d) => d.data() as WorkerAccount));
         },
         (err) => {
-          handleFirestoreError(err, OperationType.LIST, 'workers');
+          console.error('Workers snapshot error:', err);
         }
       );
     } else {
@@ -449,18 +566,80 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     syncCatalogToServer();
   }, [isWorkerPortal, isAdmin, user, dataLoading, categories, products]);
 
+  const signInWithGoogleRedirect = useCallback(async () => {
+    setAuthError(null);
+    if (isRunningInIframe()) {
+      const msg =
+        'Redirect sign-in cannot run inside an embedded frame. Open the app in a full browser tab to sign in.';
+      setAuthError(msg);
+      pushToast({ title: 'Open in full tab', detail: msg, tone: 'warning' });
+      return;
+    }
+    try {
+      await signInWithRedirect(auth, googleProvider);
+    } catch (err) {
+      const formatted = formatGoogleAuthError(err);
+      setAuthError(formatted.message);
+      pushToast({ title: 'Google Sign-In failed', detail: formatted.message, tone: 'error' });
+    }
+  }, [pushToast]);
+
   const signInWithGoogle = useCallback(async () => {
+    setAuthError(null);
+    const inIframe = isRunningInIframe();
+
+    // In installed standalone PWA outside an iframe, redirect sign-in avoids detached popup issues on mobile
+    if (isStandalonePWA() && !inIframe) {
+      try {
+        await signInWithRedirect(auth, googleProvider);
+        return;
+      } catch (err) {
+        const formatted = formatGoogleAuthError(err);
+        setAuthError(formatted.message);
+        pushToast({ title: 'Google Sign-In failed', detail: formatted.message, tone: 'error' });
+        return;
+      }
+    }
+
+    const startedAt = Date.now();
     try {
       await signInWithPopup(auth, googleProvider);
+      setAuthError(null);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Sign-in failed.';
-      if (!msg.includes('popup-closed-by-user')) {
-        pushToast({ title: 'Sign-in failed', detail: msg, tone: 'error' });
+      const elapsed = Date.now() - startedAt;
+      const formatted = formatGoogleAuthError(err);
+      const isPopupUnsupported =
+        formatted.code === 'auth/popup-blocked' ||
+        formatted.code === 'auth/operation-not-supported-in-this-environment' ||
+        (formatted.code === 'auth/popup-closed-by-user' && elapsed < 700);
+
+      if (isPopupUnsupported && !inIframe) {
+        try {
+          await signInWithRedirect(auth, googleProvider);
+          return;
+        } catch (redirectErr) {
+          const redirectFormatted = formatGoogleAuthError(redirectErr);
+          setAuthError(redirectFormatted.message);
+          pushToast({
+            title: 'Google Sign-In failed',
+            detail: redirectFormatted.message,
+            tone: 'error',
+          });
+          return;
+        }
       }
+
+      setAuthError(formatted.message);
+      pushToast({
+        title: 'Google Sign-In failed',
+        detail: formatted.message,
+        tone: formatted.code === 'auth/popup-closed-by-user' ? 'warning' : 'error',
+      });
     }
   }, [pushToast]);
 
   const logout = useCallback(async () => {
+    setAuthError(null);
     setAdminUnlockToken(null);
     setActiveTabState(AppTab.CATALOG);
     await signOut(auth);
@@ -487,7 +666,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     seeding,
     adminUnlockToken,
     setAdminUnlockToken,
+    authError,
+    clearAuthError,
+    canUseRedirectAuth,
     signInWithGoogle,
+    signInWithGoogleRedirect,
     logout,
     toasts,
     pushToast,
