@@ -25,7 +25,7 @@ const LOADING_PHASES = [
 ];
 
 export const SplashLoader: React.FC<SplashLoaderProps> = ({
-  durationMs = 5000,
+  durationMs = 3000,
   onComplete,
 }) => {
   const [progress, setProgress] = useState(0);

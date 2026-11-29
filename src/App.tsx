@@ -32,7 +32,7 @@ const StoreWorkspace: React.FC = () => {
     <>
       <AnimatePresence mode="wait">
         {showSplash ? (
-          <SplashLoader key="splash" durationMs={5000} onComplete={handleSplashComplete} />
+          <SplashLoader key="splash" durationMs={3000} onComplete={handleSplashComplete} />
         ) : isWorkerPortal ? (
           workerError && !workerSession ? (
             <motion.div
