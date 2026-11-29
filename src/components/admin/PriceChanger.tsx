@@ -19,7 +19,7 @@ interface PriceChangerProps {
 }
 
 export const PriceChanger: React.FC<PriceChangerProps> = ({ onBack }) => {
-  const { user, products, pushToast } = useStore();
+  const { products, pushToast } = useStore();
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedProduct, setSelectedProduct] = useState<StoreProduct | null>(null);
   const [newPriceStr, setNewPriceStr] = useState('');
@@ -52,7 +52,7 @@ export const PriceChanger: React.FC<PriceChangerProps> = ({ onBack }) => {
 
   const handleSavePrice = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user || !activeProduct || saving) return;
+    if (!activeProduct || saving) return;
 
     if (!isValidNewPrice) {
       pushToast({ title: 'Enter a valid price greater than ₹0', tone: 'warning' });
@@ -66,7 +66,7 @@ export const PriceChanger: React.FC<PriceChangerProps> = ({ onBack }) => {
 
     setSaving(true);
     try {
-      const result = await updateProductPriceOnly(activeProduct, parsedNewPrice, user);
+      const result = await updateProductPriceOnly(activeProduct, parsedNewPrice);
       const direction = result.difference > 0 ? 'increased' : 'decreased';
       pushToast({
         title: `Price updated for ${activeProduct.name}`,

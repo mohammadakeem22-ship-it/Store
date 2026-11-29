@@ -8,9 +8,21 @@
     --font-mono: 'JetBrains Mono', ui-monospace, monospace;
   }
 
+  html {
+    scroll-behavior: smooth;
+  }
+
   body {
     font-family: var(--font-sans);
     -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: contain;
+  }
+
+  button,
+  a,
+  select,
+  input {
+    touch-action: manipulation;
   }
 
   h1, h2, h3, .font-display {
@@ -35,126 +47,46 @@
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-/* Flowing Water Animation System */
-@keyframes waterFlowGradient {
-  0% {
-    background-position: 0% 50%;
-  }
-  50% {
-    background-position: 100% 50%;
-  }
-  100% {
-    background-position: 0% 50%;
-  }
-}
-
-@keyframes waterSheenSweep {
-  0% {
-    transform: translateX(-140%) skewX(-22deg);
-    opacity: 0;
-  }
-  25% {
-    opacity: 0.32;
-  }
-  60% {
-    opacity: 0.18;
-  }
-  100% {
-    transform: translateX(220%) skewX(-22deg);
-    opacity: 0;
-  }
-}
-
-@keyframes waterTransferDrift {
-  0% {
-    transform: translate3d(-4%, 0, 0) scale(1);
-  }
-  50% {
-    transform: translate3d(4%, -2%, 0) scale(1.04);
-  }
-  100% {
-    transform: translate3d(-4%, 0, 0) scale(1);
-  }
-}
-
-@keyframes waterWaveSlide {
-  0% {
-    transform: translate3d(0, 0, 0);
-  }
-  50% {
-    transform: translate3d(-12%, 4px, 0);
-  }
-  100% {
-    transform: translate3d(0, 0, 0);
-  }
-}
-
-.water-drift-slow {
-  animation: waterTransferDrift 16s ease-in-out infinite;
-}
-
-.water-drift-reverse {
-  animation: waterTransferDrift 20s ease-in-out infinite reverse;
-}
-
-.water-wave-slide {
-  animation: waterWaveSlide 11s ease-in-out infinite;
-}
-
+/* Crisp GPU-only button styles (zero background-position repaints) */
 .btn-flow-water,
 .btn-flow-emerald,
 .btn-flow-rose,
 .btn-flow-amber {
   position: relative;
   overflow: hidden;
-  background-size: 240% 240%;
-  animation: waterFlowGradient 5.5s ease infinite;
-  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 200ms ease, filter 200ms ease;
+  transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1), opacity 120ms ease;
 }
 
 .btn-flow-water {
-  background-image: linear-gradient(115deg, #1d5cd6 0%, #2874f0 32%, #0ea5e9 58%, #38bdf8 78%, #2874f0 100%);
+  background-image: linear-gradient(120deg, #1d5cd6 0%, #2874f0 45%, #0ea5e9 100%);
   color: #ffffff;
-  box-shadow: 0 6px 18px -6px rgba(14, 165, 233, 0.55);
+  box-shadow:
+    0 8px 18px -8px rgba(29, 92, 214, 0.45),
+    inset 0 2px 3px rgba(255, 255, 255, 0.3);
 }
 
 .btn-flow-emerald {
-  background-image: linear-gradient(115deg, #059669 0%, #10b981 40%, #14b8a6 70%, #059669 100%);
+  background-image: linear-gradient(120deg, #059669 0%, #10b981 55%, #14b8a6 100%);
   color: #ffffff;
-  box-shadow: 0 6px 18px -6px rgba(16, 185, 129, 0.45);
+  box-shadow:
+    0 8px 18px -8px rgba(16, 185, 129, 0.4),
+    inset 0 2px 3px rgba(255, 255, 255, 0.28);
 }
 
 .btn-flow-rose {
-  background-image: linear-gradient(115deg, #be123c 0%, #e11d48 40%, #f43f5e 70%, #be123c 100%);
+  background-image: linear-gradient(120deg, #be123c 0%, #e11d48 55%, #f43f5e 100%);
   color: #ffffff;
-  box-shadow: 0 6px 18px -6px rgba(225, 29, 72, 0.45);
+  box-shadow:
+    0 8px 18px -8px rgba(225, 29, 72, 0.4),
+    inset 0 2px 3px rgba(255, 255, 255, 0.28);
 }
 
 .btn-flow-amber {
-  background-image: linear-gradient(115deg, #b45309 0%, #d97706 40%, #f59e0b 70%, #b45309 100%);
+  background-image: linear-gradient(120deg, #b45309 0%, #d97706 55%, #f59e0b 100%);
   color: #ffffff;
-  box-shadow: 0 6px 18px -6px rgba(217, 119, 6, 0.42);
-}
-
-.btn-flow-water::after,
-.btn-flow-emerald::after,
-.btn-flow-rose::after,
-.btn-flow-amber::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  width: 45%;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.34), transparent);
-  pointer-events: none;
-  animation: waterSheenSweep 4.2s ease-in-out infinite;
-}
-
-.btn-flow-water:hover,
-.btn-flow-emerald:hover,
-.btn-flow-rose:hover,
-.btn-flow-amber:hover {
-  filter: brightness(1.06);
-  transform: translateY(-1px);
+  box-shadow:
+    0 8px 18px -8px rgba(217, 119, 6, 0.38),
+    inset 0 2px 3px rgba(255, 255, 255, 0.28);
 }
 
 .btn-flow-water:active,
@@ -167,216 +99,121 @@
 .btn-flow-glass {
   position: relative;
   overflow: hidden;
-  background-image: linear-gradient(120deg, rgba(255, 255, 255, 0.9), rgba(224, 242, 254, 0.85), rgba(255, 255, 255, 0.9));
-  background-size: 220% 220%;
-  animation: waterFlowGradient 7s ease infinite;
-  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1), border-color 180ms ease;
+  background-image: linear-gradient(120deg, rgba(255, 255, 255, 0.94), rgba(224, 242, 254, 0.9));
+  transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1), border-color 140ms ease;
 }
 
 .dark .btn-flow-glass {
-  background-image: linear-gradient(120deg, rgba(15, 23, 42, 0.88), rgba(12, 42, 74, 0.78), rgba(15, 23, 42, 0.88));
+  background-image: linear-gradient(120deg, rgba(15, 23, 42, 0.94), rgba(12, 42, 74, 0.9));
 }
 
 .btn-flow-glass:active {
   transform: scale(0.97);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .water-drift-slow,
-  .water-drift-reverse,
-  .water-wave-slide,
-  .clay-float,
-  .clay-cloud-drift,
-  .btn-flow-water,
-  .btn-flow-emerald,
-  .btn-flow-rose,
-  .btn-flow-amber,
-  .btn-flow-glass,
-  .btn-flow-water::after,
-  .btn-flow-emerald::after,
-  .btn-flow-rose::after,
-  .btn-flow-amber::after {
-    animation: none !important;
-  }
-}
-
-/* =========================================================
-   3D Tactile Claymorphism + Flowing Water Design System
-   ========================================================= */
-@keyframes clayFloatGentle {
-  0%, 100% {
-    transform: translate3d(0, 0, 0);
-  }
-  50% {
-    transform: translate3d(0, -8px, 0);
-  }
-}
-
-@keyframes clayCloudDrift {
-  0%, 100% {
-    transform: translate3d(0, 0, 0);
-  }
-  50% {
-    transform: translate3d(18px, -6px, 0);
-  }
-}
-
-.clay-float {
-  animation: clayFloatGentle 5.5s ease-in-out infinite;
-}
-
-.clay-cloud-drift {
-  animation: clayCloudDrift 11s ease-in-out infinite;
-}
-
-/* Primary plump 3D matte card */
+/* Lightweight 3D Tactile Claymorphism (fast mobile GPU compositing) */
 .clay-card {
   background: linear-gradient(165deg, #ffffff 0%, #f4f8ff 100%);
   border: 1px solid rgba(255, 255, 255, 0.92);
   box-shadow:
-    0 20px 42px -18px rgba(29, 92, 214, 0.22),
-    0 6px 14px -6px rgba(15, 23, 42, 0.08),
-    inset 0 4px 10px rgba(255, 255, 255, 0.95),
-    inset 0 -5px 12px rgba(186, 214, 250, 0.36);
+    0 10px 22px -12px rgba(29, 92, 214, 0.22),
+    inset 0 2px 6px rgba(255, 255, 255, 0.9);
 }
 
 .dark .clay-card {
-  background: linear-gradient(165deg, rgba(20, 35, 62, 0.94) 0%, rgba(12, 23, 43, 0.96) 100%);
+  background: linear-gradient(165deg, #14233e 0%, #0c172b 100%);
   border: 1px solid rgba(96, 165, 250, 0.22);
   box-shadow:
-    0 22px 46px -16px rgba(2, 6, 23, 0.72),
-    0 8px 18px -6px rgba(14, 165, 233, 0.14),
-    inset 0 2px 6px rgba(147, 197, 253, 0.16),
-    inset 0 -6px 14px rgba(2, 6, 23, 0.65);
+    0 12px 26px -12px rgba(2, 6, 23, 0.7),
+    inset 0 2px 4px rgba(147, 197, 253, 0.14);
 }
 
-/* Hero focal 3D phone-card shell (matches reference stack) */
 .clay-stage-card {
-  background: linear-gradient(170deg, #fcfdff 0%, #f1f6fe 55%, #eaf2fd 100%);
+  background: linear-gradient(170deg, #fcfdff 0%, #eef5fe 100%);
   border: 1.5px solid rgba(255, 255, 255, 0.96);
   box-shadow:
-    0 34px 68px -18px rgba(29, 78, 216, 0.36),
-    0 14px 28px -10px rgba(15, 23, 42, 0.14),
-    inset 0 6px 14px rgba(255, 255, 255, 0.98),
-    inset 0 -10px 18px rgba(191, 219, 254, 0.52);
+    0 20px 42px -16px rgba(29, 78, 216, 0.28),
+    inset 0 4px 10px rgba(255, 255, 255, 0.95);
 }
 
 .dark .clay-stage-card {
-  background: linear-gradient(170deg, rgba(23, 41, 74, 0.96) 0%, rgba(13, 26, 50, 0.98) 100%);
+  background: linear-gradient(170deg, #17294a 0%, #0d1a32 100%);
   border: 1.5px solid rgba(96, 165, 250, 0.26);
   box-shadow:
-    0 34px 70px -16px rgba(2, 6, 23, 0.85),
-    0 12px 26px -8px rgba(56, 189, 248, 0.18),
-    inset 0 3px 8px rgba(147, 197, 253, 0.22),
-    inset 0 -10px 18px rgba(2, 6, 23, 0.72);
+    0 22px 44px -14px rgba(2, 6, 23, 0.8),
+    inset 0 2px 6px rgba(147, 197, 253, 0.18);
 }
 
-/* Recessed sculpted input / info trough */
 .clay-inset {
   background: linear-gradient(180deg, #eef4fc 0%, #f8fbff 100%);
   border: 1px solid rgba(203, 224, 250, 0.85);
-  box-shadow:
-    inset 0 3px 8px rgba(148, 163, 184, 0.22),
-    inset 0 -2px 6px rgba(255, 255, 255, 0.92),
-    0 2px 6px rgba(255, 255, 255, 0.7);
+  box-shadow: inset 0 2px 5px rgba(148, 163, 184, 0.18);
 }
 
 .dark .clay-inset {
-  background: linear-gradient(180deg, rgba(10, 20, 39, 0.92) 0%, rgba(15, 29, 54, 0.9) 100%);
+  background: linear-gradient(180deg, #0a1427 0%, #0f1d36 100%);
   border: 1px solid rgba(56, 189, 248, 0.18);
-  box-shadow:
-    inset 0 4px 10px rgba(2, 6, 23, 0.75),
-    inset 0 -2px 6px rgba(96, 165, 250, 0.1);
+  box-shadow: inset 0 3px 7px rgba(2, 6, 23, 0.65);
 }
 
-/* Sculpted 3D glossy icon medallions (pucks) */
 .clay-puck-blue {
   background: linear-gradient(145deg, #4b91ff 0%, #2563eb 55%, #1d4ed8 100%);
   color: #ffffff;
   box-shadow:
-    0 8px 16px -4px rgba(37, 99, 235, 0.5),
-    inset 0 3px 5px rgba(255, 255, 255, 0.48),
-    inset 0 -4px 6px rgba(15, 45, 130, 0.45);
+    0 6px 12px -4px rgba(37, 99, 235, 0.42),
+    inset 0 2px 4px rgba(255, 255, 255, 0.42);
 }
 
 .clay-puck-emerald {
   background: linear-gradient(145deg, #34d399 0%, #10b981 55%, #059669 100%);
   color: #ffffff;
   box-shadow:
-    0 8px 16px -4px rgba(16, 185, 129, 0.45),
-    inset 0 3px 5px rgba(255, 255, 255, 0.45),
-    inset 0 -4px 6px rgba(4, 92, 66, 0.42);
+    0 6px 12px -4px rgba(16, 185, 129, 0.4),
+    inset 0 2px 4px rgba(255, 255, 255, 0.4);
 }
 
 .clay-puck-amber {
   background: linear-gradient(145deg, #fbbf24 0%, #f59e0b 55%, #d97706 100%);
   color: #ffffff;
   box-shadow:
-    0 8px 16px -4px rgba(245, 158, 11, 0.45),
-    inset 0 3px 5px rgba(255, 255, 255, 0.5),
-    inset 0 -4px 6px rgba(146, 64, 14, 0.42);
+    0 6px 12px -4px rgba(245, 158, 11, 0.4),
+    inset 0 2px 4px rgba(255, 255, 255, 0.42);
 }
 
 .clay-puck-rose {
   background: linear-gradient(145deg, #fb7185 0%, #e11d48 55%, #be123c 100%);
   color: #ffffff;
   box-shadow:
-    0 8px 16px -4px rgba(225, 29, 72, 0.45),
-    inset 0 3px 5px rgba(255, 255, 255, 0.42),
-    inset 0 -4px 6px rgba(136, 19, 55, 0.45);
+    0 6px 12px -4px rgba(225, 29, 72, 0.4),
+    inset 0 2px 4px rgba(255, 255, 255, 0.38);
 }
 
 .clay-puck-white {
   background: linear-gradient(145deg, #ffffff 0%, #eef5ff 100%);
   border: 1px solid rgba(255, 255, 255, 0.95);
   box-shadow:
-    0 10px 20px -6px rgba(37, 99, 235, 0.25),
-    0 3px 8px -2px rgba(15, 23, 42, 0.1),
-    inset 0 3px 6px rgba(255, 255, 255, 0.95),
-    inset 0 -4px 8px rgba(191, 219, 254, 0.5);
+    0 6px 14px -6px rgba(37, 99, 235, 0.22),
+    inset 0 2px 4px rgba(255, 255, 255, 0.9);
 }
 
 .dark .clay-puck-white {
   background: linear-gradient(145deg, #1e3358 0%, #132340 100%);
   border: 1px solid rgba(96, 165, 250, 0.28);
   box-shadow:
-    0 10px 20px -6px rgba(2, 6, 23, 0.7),
-    inset 0 2px 5px rgba(147, 197, 253, 0.22),
-    inset 0 -4px 8px rgba(2, 6, 23, 0.65);
+    0 6px 14px -6px rgba(2, 6, 23, 0.65),
+    inset 0 2px 4px rgba(147, 197, 253, 0.18);
 }
 
-/* Tactile 3D upgrade on flowing buttons */
-.btn-flow-water,
-.btn-flow-emerald,
-.btn-flow-rose,
-.btn-flow-amber {
-  box-shadow:
-    0 12px 24px -8px rgba(29, 92, 214, 0.45),
-    inset 0 3px 5px rgba(255, 255, 255, 0.34),
-    inset 0 -4px 8px rgba(15, 23, 42, 0.24);
-}
-
-.btn-flow-water:active,
-.btn-flow-emerald:active,
-.btn-flow-rose:active,
-.btn-flow-amber:active {
-  transform: translateY(1px) scale(0.98);
-}
-
-/* Puffy 3D soft cloud */
 .clay-cloud {
   background: linear-gradient(180deg, #ffffff 0%, #e7f2ff 100%);
-  box-shadow:
-    0 18px 34px -10px rgba(37, 99, 235, 0.22),
-    inset 0 5px 10px rgba(255, 255, 255, 0.98),
-    inset 0 -8px 14px rgba(186, 218, 255, 0.55);
+  box-shadow: 0 10px 20px -10px rgba(37, 99, 235, 0.2);
 }
 
 .dark .clay-cloud {
   background: linear-gradient(180deg, rgba(30, 58, 102, 0.78) 0%, rgba(17, 36, 68, 0.72) 100%);
-  box-shadow:
-    0 18px 34px -10px rgba(2, 6, 23, 0.55),
-    inset 0 4px 10px rgba(147, 197, 253, 0.16),
-    inset 0 -6px 12px rgba(2, 6, 23, 0.5);
+  box-shadow: 0 10px 20px -10px rgba(2, 6, 23, 0.5);
 }
 
+.catalog-card-perf {
+  contain: layout style;
+}

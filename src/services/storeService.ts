@@ -6,7 +6,6 @@ import {
   updateDoc,
   writeBatch,
 } from 'firebase/firestore';
-import type { User } from 'firebase/auth';
 import { db, handleFirestoreError } from '../firebase/config';
 import {
   MAX_CATEGORY_NAME_LENGTH,
@@ -47,7 +46,9 @@ export interface CategoryInput {
   sortOrder?: number;
 }
 
-export async function createCategory(input: CategoryInput, adminUser: User): Promise<string> {
+const STORE_ADMIN_ACTOR = 'store-admin';
+
+export async function createCategory(input: CategoryInput): Promise<string> {
   const id = generateSafeId('cat');
   const path = `categories/${id}`;
   const cleanName = clampString(input.name, MAX_CATEGORY_NAME_LENGTH);
@@ -63,7 +64,7 @@ export async function createCategory(input: CategoryInput, adminUser: User): Pro
       sortOrder: typeof input.sortOrder === 'number' ? Math.max(0, Math.min(10000, input.sortOrder)) : 10,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
-      createdBy: adminUser.uid,
+      createdBy: STORE_ADMIN_ACTOR,
     });
     return id;
   } catch (err) {
@@ -74,8 +75,7 @@ export async function createCategory(input: CategoryInput, adminUser: User): Pro
 export async function updateCategory(
   category: StoreCategory,
   updates: Partial<CategoryInput>,
-  relatedProducts: StoreProduct[],
-  adminUser: User
+  relatedProducts: StoreProduct[]
 ): Promise<void> {
   const path = `categories/${category.id}`;
   const newName = updates.name !== undefined ? clampString(updates.name, MAX_CATEGORY_NAME_LENGTH) : category.name;
@@ -97,7 +97,7 @@ export async function updateCategory(
           categoryId: category.id,
           categoryName: newName,
           updatedAt: serverTimestamp(),
-          updatedBy: adminUser.uid,
+          updatedBy: STORE_ADMIN_ACTOR,
         });
       }
     }
@@ -111,8 +111,7 @@ export async function updateCategory(
 export async function deleteCategoryWithReassignment(
   categoryId: string,
   targetCategory: StoreCategory | null,
-  affectedProducts: StoreProduct[],
-  adminUser: User
+  affectedProducts: StoreProduct[]
 ): Promise<void> {
   const path = `categories/${categoryId}`;
   if (affectedProducts.length > 0 && !targetCategory) {
@@ -126,7 +125,7 @@ export async function deleteCategoryWithReassignment(
         categoryId: targetCategory!.id,
         categoryName: clampString(targetCategory!.name, MAX_CATEGORY_NAME_LENGTH),
         updatedAt: serverTimestamp(),
-        updatedBy: adminUser.uid,
+        updatedBy: STORE_ADMIN_ACTOR,
       });
     }
     batch.delete(doc(db, 'categories', categoryId));
@@ -148,7 +147,7 @@ export interface ProductInput {
   inStock?: boolean;
 }
 
-export async function createProduct(input: ProductInput, adminUser: User): Promise<string> {
+export async function createProduct(input: ProductInput): Promise<string> {
   const id = generateSafeId('prod');
   const path = `products/${id}`;
   const cleanName = clampString(input.name, MAX_NAME_LENGTH);
@@ -191,8 +190,8 @@ export async function createProduct(input: ProductInput, adminUser: User): Promi
       timeUpdatedIndian: nowParts.timeIndian,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
-      createdBy: adminUser.uid,
-      updatedBy: adminUser.uid,
+      createdBy: STORE_ADMIN_ACTOR,
+      updatedBy: STORE_ADMIN_ACTOR,
     });
     return id;
   } catch (err) {
@@ -202,8 +201,7 @@ export async function createProduct(input: ProductInput, adminUser: User): Promi
 
 export async function updateProductDetails(
   existing: StoreProduct,
-  input: ProductInput,
-  adminUser: User
+  input: ProductInput
 ): Promise<void> {
   const path = `products/${existing.id}`;
   const cleanName = clampString(input.name, MAX_NAME_LENGTH);
@@ -248,7 +246,7 @@ export async function updateProductDetails(
       dateUpdatedIndian: nowParts.dateIndian,
       timeUpdatedIndian: nowParts.timeIndian,
       updatedAt: serverTimestamp(),
-      updatedBy: adminUser.uid,
+      updatedBy: STORE_ADMIN_ACTOR,
     });
 
     if (priceChanged) {
@@ -266,8 +264,8 @@ export async function updateProductDetails(
         timeIndian: nowParts.timeIndian,
         isoDate: nowParts.isoDate,
         changedAt: serverTimestamp(),
-        changedBy: adminUser.uid,
-        changedByEmail: clampString(adminUser.email || '', 120),
+        changedBy: STORE_ADMIN_ACTOR,
+        changedByEmail: '',
       });
     }
 
@@ -279,8 +277,7 @@ export async function updateProductDetails(
 
 export async function updateProductPriceOnly(
   product: StoreProduct,
-  newPriceRaw: number,
-  adminUser: User
+  newPriceRaw: number
 ): Promise<{ difference: number; oldPrice: number; newPrice: number }> {
   const path = `products/${product.id}`;
   const newPrice = roundCurrency(Number(newPriceRaw));
@@ -307,7 +304,7 @@ export async function updateProductPriceOnly(
       dateUpdatedIndian: nowParts.dateIndian,
       timeUpdatedIndian: nowParts.timeIndian,
       updatedAt: serverTimestamp(),
-      updatedBy: adminUser.uid,
+      updatedBy: STORE_ADMIN_ACTOR,
     });
 
     batch.set(doc(db, 'priceHistory', histId), {
@@ -323,8 +320,8 @@ export async function updateProductPriceOnly(
       timeIndian: nowParts.timeIndian,
       isoDate: nowParts.isoDate,
       changedAt: serverTimestamp(),
-      changedBy: adminUser.uid,
-      changedByEmail: clampString(adminUser.email || '', 120),
+      changedBy: STORE_ADMIN_ACTOR,
+      changedByEmail: '',
     });
 
     await batch.commit();
@@ -358,15 +355,14 @@ export async function deleteProductsBulk(productIds: string[]): Promise<void> {
 
 export async function updateProductStockStatus(
   productId: string,
-  inStock: boolean,
-  adminUser: User
+  inStock: boolean
 ): Promise<void> {
   const path = `products/${productId}`;
   try {
     await updateDoc(doc(db, 'products', productId), {
       inStock: Boolean(inStock),
       updatedAt: serverTimestamp(),
-      updatedBy: adminUser.uid,
+      updatedBy: STORE_ADMIN_ACTOR,
     });
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, path);
@@ -399,8 +395,7 @@ export interface WorkerInput {
 
 export async function saveWorkerRecord(
   input: WorkerInput,
-  existing: WorkerAccount | null,
-  adminUser: User
+  existing: WorkerAccount | null
 ): Promise<string> {
   const id = existing ? existing.id : generateSafeId('worker');
   const path = `workers/${id}`;
@@ -420,7 +415,7 @@ export async function saveWorkerRecord(
         email: cleanContact,
         active: Boolean(input.active),
         updatedAt: serverTimestamp(),
-        managedBy: adminUser.uid,
+        managedBy: STORE_ADMIN_ACTOR,
       });
     } else {
       await setDoc(doc(db, 'workers', id), {
@@ -432,7 +427,7 @@ export async function saveWorkerRecord(
         active: Boolean(input.active),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
-        managedBy: adminUser.uid,
+        managedBy: STORE_ADMIN_ACTOR,
       });
     }
     return id;
@@ -450,7 +445,7 @@ export async function deleteWorkerRecord(workerId: string): Promise<void> {
   }
 }
 
-export async function seedInitialStoreData(adminUser: User): Promise<void> {
+export async function seedInitialStoreData(): Promise<void> {
   const nowParts = getIndianDateTimeParts(new Date());
   const batch = writeBatch(db);
 
@@ -530,7 +525,7 @@ export async function seedInitialStoreData(adminUser: User): Promise<void> {
       sortOrder: c.sortOrder,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
-      createdBy: adminUser.uid,
+      createdBy: STORE_ADMIN_ACTOR,
     });
   }
 
@@ -636,8 +631,8 @@ export async function seedInitialStoreData(adminUser: User): Promise<void> {
       timeUpdatedIndian: nowParts.timeIndian,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
-      createdBy: adminUser.uid,
-      updatedBy: adminUser.uid,
+      createdBy: STORE_ADMIN_ACTOR,
+      updatedBy: STORE_ADMIN_ACTOR,
     });
 
     if (p.priceChange !== 0) {
@@ -655,18 +650,11 @@ export async function seedInitialStoreData(adminUser: User): Promise<void> {
         timeIndian: nowParts.timeIndian,
         isoDate: nowParts.isoDate,
         changedAt: serverTimestamp(),
-        changedBy: adminUser.uid,
-        changedByEmail: clampString(adminUser.email || '', 120),
+        changedBy: STORE_ADMIN_ACTOR,
+        changedByEmail: '',
       });
     }
   }
-
-  // Register current admin in /admins
-  batch.set(doc(db, 'admins', adminUser.uid), {
-    uid: adminUser.uid,
-    email: clampString(adminUser.email || '', 120),
-    createdAt: serverTimestamp(),
-  });
 
   try {
     await batch.commit();

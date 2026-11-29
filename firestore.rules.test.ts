@@ -1,64 +1,12 @@
 /**
  * Security Rule Verification Suite — Smart Store Price Manager
- * Verifies the "Dirty Dozen" attack payloads from security_spec.md.
+ * Verifies the hardened schema and integrity attack payloads from security_spec.md.
  * Run with @firebase/rules-unit-testing against Firestore emulator when testing locally.
  */
 
-export const DIRTY_DOZEN_PAYLOADS = [
+export const SECURITY_ATTACK_PAYLOADS = [
   {
-    name: '1. Worker creates a product',
-    actor: { uid: 'worker_1', email: 'worker1@store.local', email_verified: true },
-    operation: 'CREATE',
-    path: 'products/prod_hack',
-    payload: {
-      id: 'prod_hack',
-      storeId: 'main-store',
-      name: 'Hacked Rice',
-      nameLower: 'hacked rice',
-      description: '',
-      categoryId: 'cat_rice',
-      categoryName: 'Rice',
-      currentPrice: 10,
-      previousPrice: 10,
-      priceChange: 0,
-      measurementType: 'per_kg',
-      unitLabel: 'KG',
-      imageUrl: '',
-      dateAddedIndian: '27/11/2026',
-      dateUpdatedIndian: '27/11/2026',
-      timeUpdatedIndian: '10:00 AM',
-      createdBy: 'worker_1',
-      updatedBy: 'worker_1',
-    },
-    expected: 'PERMISSION_DENIED',
-  },
-  {
-    name: '2. Worker updates product price',
-    actor: { uid: 'worker_1', email: 'worker1@store.local', email_verified: true },
-    operation: 'UPDATE',
-    path: 'products/prod_basmati',
-    payload: { currentPrice: 1 },
-    expected: 'PERMISSION_DENIED',
-  },
-  {
-    name: '3. Worker deletes a category',
-    actor: { uid: 'worker_1', email: 'worker1@store.local', email_verified: true },
-    operation: 'DELETE',
-    path: 'categories/cat_rice',
-    payload: null,
-    expected: 'PERMISSION_DENIED',
-  },
-  {
-    name: '4. Unverified email spoofing admin',
-    actor: { uid: 'spoof_uid', email: 'mohammadakeem22@gmail.com', email_verified: false },
-    operation: 'CREATE',
-    path: 'categories/cat_spoof',
-    payload: { id: 'cat_spoof', storeId: 'main-store', name: 'Spoof' },
-    expected: 'PERMISSION_DENIED',
-  },
-  {
-    name: '5. Shadow field injection on product create',
-    actor: { uid: 'admin_uid', email: 'mohammadakeem22@gmail.com', email_verified: true },
+    name: '1. Shadow field injection on product create',
     operation: 'CREATE',
     path: 'products/prod_shadow',
     payload: {
@@ -70,16 +18,14 @@ export const DIRTY_DOZEN_PAYLOADS = [
     expected: 'PERMISSION_DENIED',
   },
   {
-    name: '6. ID poisoning with invalid characters/oversized doc ID',
-    actor: { uid: 'admin_uid', email: 'mohammadakeem22@gmail.com', email_verified: true },
+    name: '2. ID poisoning with invalid characters/oversized doc ID',
     operation: 'CREATE',
     path: `products/${'a'.repeat(150)}!@#`,
     payload: { id: `${'a'.repeat(150)}!@#` },
     expected: 'PERMISSION_DENIED',
   },
   {
-    name: '7. Client-forged timestamp on price history',
-    actor: { uid: 'admin_uid', email: 'mohammadakeem22@gmail.com', email_verified: true },
+    name: '3. Client-forged timestamp on price history',
     operation: 'CREATE',
     path: 'priceHistory/hist_forged',
     payload: {
@@ -91,16 +37,7 @@ export const DIRTY_DOZEN_PAYLOADS = [
     expected: 'PERMISSION_DENIED',
   },
   {
-    name: '8. Worker scrapes all worker emails',
-    actor: { uid: 'worker_1', email: 'worker1@store.local', email_verified: true },
-    operation: 'LIST',
-    path: 'workers',
-    payload: null,
-    expected: 'PERMISSION_DENIED',
-  },
-  {
-    name: '9. Orphaned product creation with nonexistent categoryId',
-    actor: { uid: 'admin_uid', email: 'mohammadakeem22@gmail.com', email_verified: true },
+    name: '4. Orphaned product creation with nonexistent categoryId',
     operation: 'CREATE',
     path: 'products/prod_orphan',
     payload: {
@@ -111,8 +48,7 @@ export const DIRTY_DOZEN_PAYLOADS = [
     expected: 'PERMISSION_DENIED',
   },
   {
-    name: '10. Negative or zero price poisoning',
-    actor: { uid: 'admin_uid', email: 'mohammadakeem22@gmail.com', email_verified: true },
+    name: '5. Negative or zero price poisoning',
     operation: 'CREATE',
     path: 'products/prod_neg',
     payload: {
@@ -123,19 +59,53 @@ export const DIRTY_DOZEN_PAYLOADS = [
     expected: 'PERMISSION_DENIED',
   },
   {
-    name: '11. Self-promotion to admin',
-    actor: { uid: 'worker_1', email: 'worker1@store.local', email_verified: true },
+    name: '6. Legacy admins collection write attempt',
     operation: 'CREATE',
-    path: 'admins/worker_1',
-    payload: { uid: 'worker_1', email: 'worker1@store.local' },
+    path: 'admins/any_uid',
+    payload: { uid: 'any_uid', email: 'test@store.local' },
     expected: 'PERMISSION_DENIED',
   },
   {
-    name: '12. Tampering with existing price history',
-    actor: { uid: 'admin_uid', email: 'mohammadakeem22@gmail.com', email_verified: true },
+    name: '7. Tampering with existing price history',
     operation: 'UPDATE',
     path: 'priceHistory/hist_1',
     payload: { oldPrice: 999 },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '8. Email PII injection in priceHistory',
+    operation: 'CREATE',
+    path: 'priceHistory/hist_pii',
+    payload: {
+      id: 'hist_pii',
+      storeId: 'main-store',
+      productId: 'prod_basmati',
+      changedBy: 'store-admin',
+      changedByEmail: 'owner@example.com',
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '9. Tenant escape attempt on category',
+    operation: 'CREATE',
+    path: 'categories/cat_escape',
+    payload: {
+      id: 'cat_escape',
+      storeId: 'other-store',
+      name: 'Rogue',
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '10. Arbitrary createdBy spoofing',
+    operation: 'CREATE',
+    path: 'categories/cat_actor',
+    payload: {
+      id: 'cat_actor',
+      storeId: 'main-store',
+      name: 'Fake',
+      createdBy: 'arbitrary-actor',
+    },
     expected: 'PERMISSION_DENIED',
   },
 ] as const;

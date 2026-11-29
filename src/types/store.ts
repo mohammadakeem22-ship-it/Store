@@ -77,7 +77,6 @@ export enum AdminSettingsSection {
 
 // Validation constants synchronized with firebase-blueprint.json
 export const STORE_ID = 'main-store';
-export const ADMIN_EMAIL = 'mohammadakeem22@gmail.com';
 export const VALID_ID_REGEX = /^[a-zA-Z0-9_-]+$/;
 export const MAX_NAME_LENGTH = 120;
 export const MAX_DESCRIPTION_LENGTH = 600;

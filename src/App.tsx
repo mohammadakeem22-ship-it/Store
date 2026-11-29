@@ -63,24 +63,14 @@ const StoreWorkspace: React.FC = () => {
               key="worker-workspace"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
-              transition={{ duration: 0.35 }}
+              transition={{ duration: 0.2 }}
               className="min-h-screen flex flex-col relative text-slate-900 dark:text-slate-100 pb-20 md:pb-8"
             >
               <WaterBackdrop />
               <HeaderNav />
 
               <main className="flex-1 overflow-x-hidden">
-                <AnimatePresence mode="wait">
-                  <motion.div
-                    key={activeTab === AppTab.CALCULATOR ? AppTab.CALCULATOR : AppTab.CATALOG}
-                    initial={{ opacity: 0, y: 12, filter: 'blur(4px)' }}
-                    animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-                    exit={{ opacity: 0, y: -8, filter: 'blur(4px)' }}
-                    transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-                  >
-                    {activeTab === AppTab.CALCULATOR ? <CalculatorPage /> : <CatalogPage />}
-                  </motion.div>
-                </AnimatePresence>
+                {activeTab === AppTab.CALCULATOR ? <CalculatorPage /> : <CatalogPage />}
               </main>
 
               <OfflineIndicator />
@@ -92,27 +82,17 @@ const StoreWorkspace: React.FC = () => {
             key="workspace"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            transition={{ duration: 0.35 }}
+            transition={{ duration: 0.2 }}
             className="min-h-screen flex flex-col relative text-slate-900 dark:text-slate-100 pb-20 md:pb-8"
           >
             <WaterBackdrop />
             <HeaderNav />
 
             <main className="flex-1 overflow-x-hidden">
-              <AnimatePresence mode="wait">
-                <motion.div
-                  key={activeTab}
-                  initial={{ opacity: 0, y: 12, filter: 'blur(4px)' }}
-                  animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-                  exit={{ opacity: 0, y: -8, filter: 'blur(4px)' }}
-                  transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-                >
-                  {activeTab === AppTab.CATALOG && <CatalogPage />}
-                  {activeTab === AppTab.CALCULATOR && <CalculatorPage />}
-                  {activeTab === AppTab.HISTORY && <PriceHistoryPage />}
-                  {activeTab === AppTab.SETTINGS && <AdminSettingsPage />}
-                </motion.div>
-              </AnimatePresence>
+              {activeTab === AppTab.CATALOG && <CatalogPage />}
+              {activeTab === AppTab.CALCULATOR && <CalculatorPage />}
+              {activeTab === AppTab.HISTORY && <PriceHistoryPage />}
+              {activeTab === AppTab.SETTINGS && <AdminSettingsPage />}
             </main>
 
             <OfflineIndicator />

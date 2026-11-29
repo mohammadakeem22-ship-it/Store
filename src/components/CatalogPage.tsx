@@ -13,7 +13,6 @@ import {
   Sun,
   X,
 } from 'lucide-react';
-import { motion } from 'motion/react';
 import { useStore } from '../context/StoreContext';
 import { SortOption, type StoreProduct } from '../types/store';
 import { formatINR } from '../utils/formatters';
@@ -28,7 +27,7 @@ export const CatalogPage: React.FC = () => {
     products,
     dataLoading,
     seeding,
-    isAdmin,
+    isWorkerPortal,
     theme,
     toggleTheme,
     triggerSeedStore,
@@ -200,6 +199,8 @@ export const CatalogPage: React.FC = () => {
                     src={cat.imageUrl}
                     alt={cat.name}
                     referrerPolicy="no-referrer"
+                    loading="lazy"
+                    decoding="async"
                     className="w-10 h-10 rounded-full object-cover border-2 border-white/80 shadow-sm"
                   />
                 ) : (
@@ -266,11 +267,11 @@ export const CatalogPage: React.FC = () => {
             Store Catalog is Empty
           </h2>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1.5 mb-5">
-            {isAdmin
+            {!isWorkerPortal
               ? 'Load starter grocery categories and sample items or add products from Admin Settings.'
               : 'Ask your store admin to add products to the catalog.'}
           </p>
-          {isAdmin && (
+          {!isWorkerPortal && (
             <button
               type="button"
               disabled={seeding}
@@ -302,21 +303,13 @@ export const CatalogPage: React.FC = () => {
         </div>
       ) : (
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
-          {filteredProducts.map((product, index) => {
+          {filteredProducts.map((product) => {
             const catIcon = categories.find((c) => c.id === product.categoryId)?.iconName;
             return (
-              <motion.article
+              <article
                 key={product.id}
-                layout
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{
-                  duration: 0.22,
-                  delay: Math.min(index * 0.025, 0.2),
-                  ease: [0.16, 1, 0.3, 1],
-                }}
                 onClick={() => setSelectedProduct(product)}
-                className="group clay-card rounded-3xl overflow-hidden flex flex-col hover:-translate-y-1 transition-all duration-200 cursor-pointer"
+                className="group clay-card catalog-card-perf rounded-3xl overflow-hidden flex flex-col hover:-translate-y-0.5 active:scale-[0.985] transition-transform duration-150 cursor-pointer"
               >
                 {/* Sculpted Product Photo */}
                 <div className="p-2.5 pb-0">
@@ -326,7 +319,7 @@ export const CatalogPage: React.FC = () => {
                       alt={product.name}
                       iconName={catIcon}
                       className={`w-full h-full ${product.inStock === false ? 'opacity-60 grayscale-[35%]' : ''}`}
-                      imgClassName="w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-300"
+                      imgClassName="w-full h-full object-cover"
                     />
                   </div>
                 </div>
@@ -392,7 +385,7 @@ export const CatalogPage: React.FC = () => {
                     </div>
                   </div>
                 </div>
-              </motion.article>
+              </article>
             );
           })}
         </div>

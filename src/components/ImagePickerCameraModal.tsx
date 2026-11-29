@@ -41,7 +41,7 @@ export const ImagePickerCameraModal: React.FC<ImagePickerCameraModalProps> = ({
   itemName = '',
   categoryName = '',
 }) => {
-  const { user, adminUnlockToken } = useStore();
+  const { adminUnlockToken } = useStore();
 
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
   const mobileCameraInputRef = useRef<HTMLInputElement | null>(null);
@@ -95,7 +95,7 @@ export const ImagePickerCameraModal: React.FC<ImagePickerCameraModalProps> = ({
   const searchGoogleImages = useCallback(
     async (queryText: string) => {
       const trimmed = queryText.trim();
-      if (!enableGoogleSearch || trimmed.length < 2 || !user || !adminUnlockToken) return;
+      if (!enableGoogleSearch || trimmed.length < 2 || !adminUnlockToken) return;
 
       abortRef.current?.abort();
       const controller = new AbortController();
@@ -105,12 +105,10 @@ export const ImagePickerCameraModal: React.FC<ImagePickerCameraModalProps> = ({
       setGoogleError(null);
 
       try {
-        const idToken = await user.getIdToken();
         const res = await fetch('/api/google/find-product-images', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            Authorization: `Bearer ${idToken}`,
             'x-admin-unlock-token': adminUnlockToken,
           },
           body: JSON.stringify({
@@ -139,7 +137,7 @@ export const ImagePickerCameraModal: React.FC<ImagePickerCameraModalProps> = ({
         setSearchingGoogle(false);
       }
     },
-    [enableGoogleSearch, user, adminUnlockToken, categoryName]
+    [enableGoogleSearch, adminUnlockToken, categoryName]
   );
 
   // Auto-trigger Find from Google when typing product name and no photo is chosen yet
@@ -165,19 +163,17 @@ export const ImagePickerCameraModal: React.FC<ImagePickerCameraModalProps> = ({
   ]);
 
   const selectGoogleResult = async (resultUrl: string) => {
-    if (!user || !adminUnlockToken || uploading || pickingUrl) return;
+    if (!adminUnlockToken || uploading || pickingUrl) return;
     setErrorMsg(null);
     setGoogleError(null);
     setPickingUrl(resultUrl);
     setUploading(true);
 
     try {
-      const idToken = await user.getIdToken();
       const res = await fetch('/api/google/fetch-image', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${idToken}`,
           'x-admin-unlock-token': adminUnlockToken,
         },
         body: JSON.stringify({ imageUrl: resultUrl }),

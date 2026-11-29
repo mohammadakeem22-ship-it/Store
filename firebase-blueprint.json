@@ -293,14 +293,14 @@
         },
         "changedBy": {
           "type": "string",
-          "description": "Admin UID who updated the price.",
+          "description": "Actor identifier ('store-admin').",
           "minLength": 1,
           "maxLength": 128
         },
         "changedByEmail": {
           "type": "string",
-          "description": "Admin email who updated the price.",
-          "maxLength": 120
+          "description": "Empty string (no email PII stored).",
+          "maxLength": 0
         }
       },
       "required": [
@@ -322,7 +322,7 @@
     },
     "WorkerAccount": {
       "title": "WorkerAccount",
-      "description": "Managed store worker account record.",
+      "description": "Managed store worker link record.",
       "type": "object",
       "properties": {
         "id": {
@@ -353,12 +353,12 @@
         },
         "email": {
           "type": "string",
-          "description": "Assigned Google email for worker sign-in.",
+          "description": "Optional phone number or shift note.",
           "maxLength": 120
         },
         "active": {
           "type": "boolean",
-          "description": "Whether worker account is enabled."
+          "description": "Whether worker link is enabled."
         },
         "createdAt": {
           "type": "string",
@@ -372,7 +372,7 @@
         },
         "managedBy": {
           "type": "string",
-          "description": "Admin UID managing this worker.",
+          "description": "Store admin identifier ('store-admin').",
           "minLength": 1,
           "maxLength": 128
         }
@@ -388,31 +388,6 @@
         "updatedAt",
         "managedBy"
       ]
-    },
-    "AdminMember": {
-      "title": "AdminMember",
-      "description": "Authorized store administrator document.",
-      "type": "object",
-      "properties": {
-        "uid": {
-          "type": "string",
-          "description": "Firebase Auth UID.",
-          "minLength": 1,
-          "maxLength": 128
-        },
-        "email": {
-          "type": "string",
-          "description": "Verified Google email.",
-          "minLength": 3,
-          "maxLength": 120
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server creation timestamp."
-        }
-      },
-      "required": ["uid", "email", "createdAt"]
     }
   },
   "firestore": {
@@ -430,11 +405,7 @@
     },
     "/workers/{workerId}": {
       "schema": { "$ref": "#/entities/WorkerAccount" },
-      "description": "Managed store worker accounts (PII restricted to admin or owner email)."
-    },
-    "/admins/{uid}": {
-      "schema": { "$ref": "#/entities/AdminMember" },
-      "description": "Authorized store administrator accounts."
+      "description": "Managed store worker special link records."
     }
   }
 }

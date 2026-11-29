@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Package } from 'lucide-react';
 import { CategoryIcon } from './CategoryIcon';
 
@@ -10,7 +10,7 @@ interface ProductImageProps {
   imgClassName?: string;
 }
 
-export const ProductImage: React.FC<ProductImageProps> = ({
+export const ProductImage: React.FC<ProductImageProps> = React.memo(({
   src,
   alt,
   iconName = 'Package',
@@ -18,6 +18,10 @@ export const ProductImage: React.FC<ProductImageProps> = ({
   imgClassName = 'w-full h-full object-cover',
 }) => {
   const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
 
   const hasValidSrc = Boolean(src && src.trim().length > 0 && !failed);
 
@@ -44,9 +48,10 @@ export const ProductImage: React.FC<ProductImageProps> = ({
         alt={alt}
         referrerPolicy="no-referrer"
         loading="lazy"
+        decoding="async"
         onError={() => setFailed(true)}
         className={imgClassName}
       />
     </div>
   );
-};
+});

@@ -15,7 +15,7 @@ interface CategoryManagerProps {
 }
 
 export const CategoryManager: React.FC<CategoryManagerProps> = ({ onBack }) => {
-  const { user, categories, products, pushToast } = useStore();
+  const { categories, products, pushToast } = useStore();
 
   const [editingCat, setEditingCat] = useState<StoreCategory | null>(null);
   const [name, setName] = useState('');
@@ -53,7 +53,7 @@ export const CategoryManager: React.FC<CategoryManagerProps> = ({ onBack }) => {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user || saving) return;
+    if (saving) return;
     if (!name.trim()) {
       pushToast({ title: 'Enter a category name', tone: 'warning' });
       return;
@@ -63,19 +63,16 @@ export const CategoryManager: React.FC<CategoryManagerProps> = ({ onBack }) => {
     try {
       if (editingCat) {
         const related = products.filter((p) => p.categoryId === editingCat.id);
-        await updateCategory(editingCat, { name, iconName, imageUrl }, related, user);
+        await updateCategory(editingCat, { name, iconName, imageUrl }, related);
         pushToast({ title: `Updated category "${name.trim()}"`, tone: 'success' });
         startNew();
       } else {
-        await createCategory(
-          {
-            name,
-            iconName,
-            imageUrl,
-            sortOrder: categories.length + 1,
-          },
-          user
-        );
+        await createCategory({
+          name,
+          iconName,
+          imageUrl,
+          sortOrder: categories.length + 1,
+        });
         pushToast({ title: `Added category "${name.trim()}"`, tone: 'success' });
         startNew();
       }
@@ -97,7 +94,7 @@ export const CategoryManager: React.FC<CategoryManagerProps> = ({ onBack }) => {
   };
 
   const confirmDelete = async () => {
-    if (!user || !deletingCat || deleting) return;
+    if (!deletingCat || deleting) return;
     const affected = products.filter((p) => p.categoryId === deletingCat.id);
     const targetCat = categories.find((c) => c.id === reassignTargetId) ?? null;
 
@@ -112,7 +109,7 @@ export const CategoryManager: React.FC<CategoryManagerProps> = ({ onBack }) => {
 
     setDeleting(true);
     try {
-      await deleteCategoryWithReassignment(deletingCat.id, targetCat, affected, user);
+      await deleteCategoryWithReassignment(deletingCat.id, targetCat, affected);
       pushToast({
         title: `Deleted "${deletingCat.name}"`,
         detail:

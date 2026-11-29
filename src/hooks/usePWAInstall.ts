@@ -5,55 +5,149 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
 }
 
+export type InstallPromptResult = 'accepted' | 'dismissed' | 'unavailable';
+
+let capturedPrompt: BeforeInstallPromptEvent | null = null;
+let capturedInstalled = false;
+const subscribers = new Set<() => void>();
+
+function notifySubscribers(): void {
+  subscribers.forEach((cb) => cb());
+}
+
+function checkIsStandalone(): boolean {
+  if (typeof window === 'undefined') return false;
+  return (
+    window.matchMedia('(display-mode: standalone)').matches ||
+    (window.navigator as unknown as { standalone?: boolean }).standalone === true
+  );
+}
+
+function checkIsInIframe(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.self !== window.top;
+  } catch {
+    return true;
+  }
+}
+
+if (typeof window !== 'undefined') {
+  capturedInstalled = checkIsStandalone();
+
+  window.addEventListener('beforeinstallprompt', (e: Event) => {
+    e.preventDefault();
+    capturedPrompt = e as BeforeInstallPromptEvent;
+    notifySubscribers();
+  });
+
+  window.addEventListener('appinstalled', () => {
+    capturedInstalled = true;
+    capturedPrompt = null;
+    notifySubscribers();
+  });
+}
+
+async function waitForCapturedPrompt(timeoutMs = 1500): Promise<BeforeInstallPromptEvent | null> {
+  if (capturedPrompt) return capturedPrompt;
+  if (typeof window === 'undefined') return null;
+
+  if ('serviceWorker' in navigator) {
+    try {
+      await Promise.race([
+        navigator.serviceWorker.ready,
+        new Promise((resolve) => setTimeout(resolve, 800)),
+      ]);
+    } catch {
+      // Ignore SW readiness check failures
+    }
+  }
+
+  if (capturedPrompt) return capturedPrompt;
+
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (value: BeforeInstallPromptEvent | null) => {
+      if (settled) return;
+      settled = true;
+      subscribers.delete(onUpdate);
+      clearTimeout(timer);
+      resolve(value);
+    };
+
+    const onUpdate = () => {
+      if (capturedPrompt) {
+        finish(capturedPrompt);
+      }
+    };
+
+    const timer = window.setTimeout(() => {
+      finish(capturedPrompt);
+    }, timeoutMs);
+
+    subscribers.add(onUpdate);
+  });
+}
+
 export function usePWAInstall() {
-  const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
-  const [isInstalled, setIsInstalled] = useState(false);
+  const [promptEvent, setPromptEvent] = useState<BeforeInstallPromptEvent | null>(
+    () => capturedPrompt
+  );
+  const [isInstalled, setIsInstalled] = useState<boolean>(
+    () => capturedInstalled || checkIsStandalone()
+  );
   const [isIOS, setIsIOS] = useState(false);
+  const [inIframe, setInIframe] = useState<boolean>(() => checkIsInIframe());
 
   useEffect(() => {
-    const isStandalone =
-      window.matchMedia('(display-mode: standalone)').matches ||
-      (window.navigator as unknown as { standalone?: boolean }).standalone === true;
-    setIsInstalled(isStandalone);
+    const syncState = () => {
+      setPromptEvent(capturedPrompt);
+      setIsInstalled(capturedInstalled || checkIsStandalone());
+    };
+
+    subscribers.add(syncState);
+    syncState();
 
     const userAgent = window.navigator.userAgent.toLowerCase();
     setIsIOS(/iphone|ipad|ipod/.test(userAgent));
+    setInIframe(checkIsInIframe());
 
-    const handleBeforeInstallPrompt = (e: Event) => {
-      e.preventDefault();
-      setDeferredPrompt(e as BeforeInstallPromptEvent);
+    const mediaQuery = window.matchMedia('(display-mode: standalone)');
+    const handleDisplayChange = () => {
+      if (mediaQuery.matches) {
+        capturedInstalled = true;
+      }
+      syncState();
     };
-
-    const handleAppInstalled = () => {
-      setIsInstalled(true);
-      setDeferredPrompt(null);
-    };
-
-    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
-    window.addEventListener('appinstalled', handleAppInstalled);
+    mediaQuery.addEventListener('change', handleDisplayChange);
 
     return () => {
-      window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
-      window.removeEventListener('appinstalled', handleAppInstalled);
+      subscribers.delete(syncState);
+      mediaQuery.removeEventListener('change', handleDisplayChange);
     };
   }, []);
 
-  const install = async (): Promise<boolean> => {
-    if (!deferredPrompt) return false;
-    await deferredPrompt.prompt();
-    const { outcome } = await deferredPrompt.userChoice;
+  const install = async (): Promise<InstallPromptResult> => {
+    const current = capturedPrompt ?? (await waitForCapturedPrompt(1500));
+    if (!current) return 'unavailable';
+
+    await current.prompt();
+    const { outcome } = await current.userChoice;
+    capturedPrompt = null;
     if (outcome === 'accepted') {
-      setIsInstalled(true);
-      setDeferredPrompt(null);
-      return true;
+      capturedInstalled = true;
+      notifySubscribers();
+      return 'accepted';
     }
-    return false;
+    notifySubscribers();
+    return 'dismissed';
   };
 
   return {
-    isInstallable: !!deferredPrompt,
+    isInstallable: Boolean(promptEvent) && !isInstalled,
     isInstalled,
     isIOS,
+    inIframe,
     install,
   };
 }

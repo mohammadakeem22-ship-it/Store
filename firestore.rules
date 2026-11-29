@@ -16,27 +16,8 @@ service cloud.firestore {
       return resource.data;
     }
 
-    function isSignedIn() {
-      return request.auth != null;
-    }
-
-    function isVerifiedUser() {
-      return isSignedIn() && request.auth.token.email_verified == true;
-    }
-
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 80 && id.matches('^[a-zA-Z0-9_\\-]+$');
-    }
-
-    function isBootstrappedAdmin() {
-      return isVerifiedUser() && request.auth.token.email == 'mohammadakeem22@gmail.com';
-    }
-
-    function isAdmin() {
-      return isBootstrappedAdmin() || (
-        isVerifiedUser() &&
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
-      );
     }
 
     function isValidMeasurementType(mt) {
@@ -72,7 +53,7 @@ service cloud.firestore {
       && (data.sortOrder is int || data.sortOrder is float) && data.sortOrder >= 0 && data.sortOrder <= 10000
       && data.createdAt is timestamp
       && data.updatedAt is timestamp
-      && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128;
+      && data.createdBy is string && data.createdBy == 'store-admin';
     }
 
     function isValidProduct(data, productId) {
@@ -107,8 +88,8 @@ service cloud.firestore {
       && data.timeUpdatedIndian is string && data.timeUpdatedIndian.size() >= 4 && data.timeUpdatedIndian.size() <= 24
       && data.createdAt is timestamp
       && data.updatedAt is timestamp
-      && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
-      && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128;
+      && data.createdBy is string && data.createdBy == 'store-admin'
+      && data.updatedBy is string && data.updatedBy == 'store-admin';
     }
 
     function isValidPriceHistory(data, historyId) {
@@ -134,8 +115,8 @@ service cloud.firestore {
       && data.timeIndian is string && data.timeIndian.size() >= 4 && data.timeIndian.size() <= 24
       && data.isoDate is string && data.isoDate.size() == 10
       && data.changedAt is timestamp
-      && data.changedBy is string && data.changedBy.size() >= 1 && data.changedBy.size() <= 128
-      && data.changedByEmail is string && data.changedByEmail.size() <= 120;
+      && data.changedBy is string && data.changedBy == 'store-admin'
+      && data.changedByEmail is string && data.changedByEmail == '';
     }
 
     function isValidWorker(data, workerId) {
@@ -153,15 +134,7 @@ service cloud.firestore {
       && data.active is bool
       && data.createdAt is timestamp
       && data.updatedAt is timestamp
-      && data.managedBy is string && data.managedBy.size() >= 1 && data.managedBy.size() <= 128;
-    }
-
-    function isValidAdminMember(data, uid) {
-      return data.keys().hasAll(['uid', 'email', 'createdAt'])
-      && data.keys().hasOnly(['uid', 'email', 'createdAt'])
-      && data.uid is string && data.uid == uid && data.uid.size() <= 128
-      && data.email is string && data.email.size() >= 3 && data.email.size() <= 120
-      && data.createdAt is timestamp;
+      && data.managedBy is string && data.managedBy == 'store-admin';
     }
 
     // --- Collection Rules ---
@@ -172,51 +145,37 @@ service cloud.firestore {
       allow list, write: if false;
     }
 
-    // Categories (public storefront read, admin-only write)
+    // Categories (passcode-unlocked admin writes, public catalog read)
     match /categories/{categoryId} {
       allow get: if isValidId(categoryId) && existing().storeId == 'main-store';
       allow list: if existing().storeId == 'main-store';
-      allow create: if isVerifiedUser()
-        && isValidId(categoryId)
+      allow create: if isValidId(categoryId)
         && isValidCategory(incoming(), categoryId)
-        && incoming().createdBy == request.auth.uid
         && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time
-        && isAdmin();
-      allow update: if isVerifiedUser()
-        && isValidId(categoryId)
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(categoryId)
         && isValidCategory(incoming(), categoryId)
         && incoming().createdBy == existing().createdBy
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'iconName', 'imageUrl', 'sortOrder', 'updatedAt'])
-        && isAdmin();
-      allow delete: if isVerifiedUser()
-        && isValidId(categoryId)
-        && isAdmin();
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'iconName', 'imageUrl', 'sortOrder', 'updatedAt']);
+      allow delete: if isValidId(categoryId) && existing().storeId == 'main-store';
     }
 
-    // Products (public storefront read, admin-only write)
+    // Products (passcode-unlocked admin writes, public catalog read)
     match /products/{productId} {
       allow get: if isValidId(productId) && existing().storeId == 'main-store';
       allow list: if existing().storeId == 'main-store';
-      allow create: if isVerifiedUser()
-        && isValidId(productId)
+      allow create: if isValidId(productId)
         && isValidProduct(incoming(), productId)
-        && incoming().createdBy == request.auth.uid
-        && incoming().updatedBy == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
-        && isAdmin()
         && existsAfter(/databases/$(database)/documents/categories/$(incoming().categoryId));
-      allow update: if isVerifiedUser()
-        && isValidId(productId)
+      allow update: if isValidId(productId)
         && isValidProduct(incoming(), productId)
         && incoming().createdBy == existing().createdBy
         && incoming().createdAt == existing().createdAt
-        && incoming().updatedBy == request.auth.uid
         && incoming().updatedAt == request.time
-        && isAdmin()
         && existsAfter(/databases/$(database)/documents/categories/$(incoming().categoryId))
         && (
           // Action 1: Dedicated price change (locks measurementType and unitLabel)
@@ -246,70 +205,42 @@ service cloud.firestore {
             'inStock', 'updatedAt', 'updatedBy'
           ])
         );
-      allow delete: if isVerifiedUser()
-        && isValidId(productId)
-        && isAdmin();
+      allow delete: if isValidId(productId) && existing().storeId == 'main-store';
     }
 
-    // Price History (Immutable audit trail)
+    // Price History (Immutable audit trail, no Google email PII)
     match /priceHistory/{historyId} {
-      allow get: if isVerifiedUser() && isValidId(historyId);
-      allow list: if isVerifiedUser() && resource.data.storeId == 'main-store';
-      allow create: if isVerifiedUser()
-        && isValidId(historyId)
+      allow get: if isValidId(historyId) && existing().storeId == 'main-store';
+      allow list: if existing().storeId == 'main-store';
+      allow create: if isValidId(historyId)
         && isValidPriceHistory(incoming(), historyId)
-        && incoming().changedBy == request.auth.uid
         && incoming().changedAt == request.time
-        && isAdmin()
         && existsAfter(/databases/$(database)/documents/products/$(incoming().productId));
       allow update: if false;
-      allow delete: if isVerifiedUser()
-        && isValidId(historyId)
-        && isAdmin();
+      allow delete: if isValidId(historyId) && existing().storeId == 'main-store';
     }
 
-    // Worker Accounts (PII isolated to Admin or matching verified worker email)
+    // Worker Entries (managed via passcode-unlocked admin settings)
     match /workers/{workerId} {
-      allow get: if isVerifiedUser()
-        && isValidId(workerId)
-        && (isAdmin() || resource.data.email == request.auth.token.email);
-      allow list: if isVerifiedUser()
-        && (isAdmin() || resource.data.email == request.auth.token.email);
-      allow create: if isVerifiedUser()
-        && isValidId(workerId)
+      allow get: if isValidId(workerId) && existing().storeId == 'main-store';
+      allow list: if existing().storeId == 'main-store';
+      allow create: if isValidId(workerId)
         && isValidWorker(incoming(), workerId)
-        && incoming().managedBy == request.auth.uid
         && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time
-        && isAdmin();
-      allow update: if isVerifiedUser()
-        && isValidId(workerId)
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(workerId)
         && isValidWorker(incoming(), workerId)
         && incoming().createdAt == existing().createdAt
-        && incoming().managedBy == request.auth.uid
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'displayName', 'stationLabel', 'email', 'active', 'updatedAt', 'managedBy'
-        ])
-        && isAdmin();
-      allow delete: if isVerifiedUser()
-        && isValidId(workerId)
-        && isAdmin();
+        ]);
+      allow delete: if isValidId(workerId) && existing().storeId == 'main-store';
     }
 
-    // Admin Members
+    // Legacy Admin Members collection locked permanently (Google Auth removed)
     match /admins/{uid} {
-      allow get: if isVerifiedUser() && (request.auth.uid == uid || isAdmin());
-      allow list: if isVerifiedUser() && isAdmin();
-      allow create: if isVerifiedUser()
-        && isValidAdminMember(incoming(), uid)
-        && incoming().createdAt == request.time
-        && (
-          (isBootstrappedAdmin() && uid == request.auth.uid && incoming().email == request.auth.token.email)
-          || isAdmin()
-        );
-      allow update: if false;
-      allow delete: if isVerifiedUser() && isAdmin() && uid != request.auth.uid;
+      allow read, write: if false;
     }
   }
 }

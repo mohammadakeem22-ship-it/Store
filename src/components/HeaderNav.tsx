@@ -2,8 +2,8 @@ import React from 'react';
 import {
   Calculator,
   History,
-  LogIn,
-  LogOut,
+  KeyRound,
+  Lock,
   Moon,
   Settings,
   ShoppingBag,
@@ -15,10 +15,10 @@ import { AppTab } from '../types/store';
 
 export const HeaderNav: React.FC = () => {
   const {
-    user,
     activeTab,
     setActiveTab,
-    logout,
+    adminUnlockToken,
+    setAdminUnlockToken,
     theme,
     toggleTheme,
     isWorkerPortal,
@@ -54,17 +54,14 @@ export const HeaderNav: React.FC = () => {
 
   const navItems = isWorkerPortal
     ? allNavItems.filter((item) => item.id === AppTab.CATALOG || item.id === AppTab.CALCULATOR)
-    : user
-    ? allNavItems
-    : allNavItems.filter((item) => item.id !== AppTab.HISTORY);
+    : allNavItems;
 
-  const mobileColsClass =
-    navItems.length === 2 ? 'grid-cols-2' : navItems.length === 3 ? 'grid-cols-3' : 'grid-cols-4';
+  const mobileColsClass = navItems.length === 2 ? 'grid-cols-2' : 'grid-cols-4';
 
   return (
     <>
       {/* Desktop & Mobile Top Header */}
-      <header className="sticky top-0 z-30 bg-gradient-to-r from-[#1d5cd6]/95 via-[#2874F0]/95 to-[#0ea5e9]/95 dark:from-slate-900/95 dark:via-[#0c274a]/95 dark:to-slate-900/95 backdrop-blur-md text-white border-b border-sky-300/30 dark:border-sky-800/40 shadow-xs">
+      <header className="sticky top-0 z-30 bg-gradient-to-r from-[#1d5cd6] via-[#2874F0] to-[#0ea5e9] dark:from-slate-900 dark:via-[#0c274a] dark:to-slate-900 text-white border-b border-sky-300/30 dark:border-sky-800/40 shadow-xs">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-12 md:h-16 flex items-center justify-between gap-4 md:gap-8">
           {/* Zone 1: Single-element Brand Wordmark */}
           <button
@@ -96,7 +93,7 @@ export const HeaderNav: React.FC = () => {
             })}
           </nav>
 
-          {/* Zone 3: Account / Worker Action */}
+          {/* Zone 3: Admin Lock / Worker Badge */}
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
@@ -116,14 +113,14 @@ export const HeaderNav: React.FC = () => {
                   </span>
                 </div>
               )
-            ) : user ? (
+            ) : adminUnlockToken ? (
               <button
                 type="button"
-                onClick={logout}
+                onClick={() => setAdminUnlockToken(null)}
                 className="btn-flow-glass min-h-[38px] md:min-h-[40px] px-3 md:px-4 py-1.5 rounded-full text-[#1d5cd6] dark:text-sky-200 border border-white/50 dark:border-sky-700/60 font-semibold text-xs sm:text-sm inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <LogOut className="w-4 h-4" />
-                <span>Sign Out</span>
+                <Lock className="w-4 h-4" />
+                <span>Lock Admin</span>
               </button>
             ) : (
               <button
@@ -131,7 +128,7 @@ export const HeaderNav: React.FC = () => {
                 onClick={() => setActiveTab(AppTab.SETTINGS)}
                 className="btn-flow-glass min-h-[38px] md:min-h-[40px] px-3 md:px-4 py-1.5 rounded-full text-[#1d5cd6] dark:text-sky-200 border border-white/50 dark:border-sky-700/60 font-semibold text-xs sm:text-sm inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <LogIn className="w-4 h-4" />
+                <KeyRound className="w-4 h-4" />
                 <span>Admin</span>
               </button>
             )}
@@ -141,7 +138,7 @@ export const HeaderNav: React.FC = () => {
 
       {/* Mobile Bottom Tab Bar (Thumb-zone navigation, 60px high) */}
       <nav
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-t border-sky-200/70 dark:border-sky-800/40 pb-safe"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/98 dark:bg-slate-900/98 border-t border-sky-200/70 dark:border-sky-800/40 pb-safe"
         aria-label="Mobile navigation"
       >
         <div className={`grid ${mobileColsClass} h-[60px]`}>

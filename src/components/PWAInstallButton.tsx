@@ -1,112 +1,91 @@
-import React, { useState } from 'react';
-import { Download, Share, WifiOff, X } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { Download, WifiOff } from 'lucide-react';
+import { useStore } from '../context/StoreContext';
 import { useOnlineStatus, usePWAInstall } from '../hooks/usePWAInstall';
 
-export const PWAInstallButton: React.FC = () => {
-  const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
-  const [showGuide, setShowGuide] = useState(false);
+const APP_LOGO_SRC =
+  '/assets/aistudio/all-brandy-store-logo-online-ecommerce-website-logo-template_463091-2_70fa7689.jpg';
+
+interface PWAInstallButtonProps {
+  className?: string;
+}
+
+export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ className = '' }) => {
+  const { isInstalled, inIframe, install } = usePWAInstall();
+  const { pushToast } = useStore();
+  const [installing, setInstalling] = useState(false);
+
+  const standaloneHref = useMemo(() => {
+    if (typeof window === 'undefined') return '/?install=1';
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set('install', '1');
+      return url.toString();
+    } catch {
+      return '/?install=1';
+    }
+  }, []);
 
   if (isInstalled) {
     return null;
   }
 
-  const handleClick = async () => {
-    if (isInstallable) {
-      await install();
-      return;
+  const handleInstallClick = async () => {
+    if (installing) return;
+    setInstalling(true);
+    try {
+      const result = await install();
+      if (result === 'accepted') {
+        pushToast({
+          title: 'Downloading & installing Smart Store...',
+          tone: 'success',
+        });
+      } else if (result === 'unavailable') {
+        pushToast({
+          title: 'App install unavailable here',
+          detail: 'App is already installed or this browser does not allow direct install.',
+          tone: 'info',
+        });
+      }
+    } finally {
+      setInstalling(false);
     }
-    setShowGuide(true);
   };
 
-  return (
-    <>
-      <button
-        type="button"
-        onClick={handleClick}
-        className="btn-flow-water min-h-[46px] px-4 rounded-full text-xs sm:text-sm font-bold inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+  if (inIframe) {
+    return (
+      <a
+        href={standaloneHref}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={`btn-flow-water min-h-[46px] px-4 rounded-full text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer ${className}`}
       >
         <img
-          src="/pwa-192x192.png"
+          src={APP_LOGO_SRC}
           alt="Smart Store app logo"
-          className="w-5 h-5 rounded-md border border-white/60 shrink-0"
+          className="w-6 h-6 rounded-lg object-cover border border-white/75 shrink-0 bg-[#F2F2F2]"
         />
         <Download className="w-4 h-4 shrink-0" />
         <span>Install App</span>
-      </button>
+      </a>
+    );
+  }
 
-      {showGuide && (
-        <div
-          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
-          onClick={() => setShowGuide(false)}
-        >
-          <div
-            className="max-w-sm w-full clay-stage-card rounded-[2rem] p-6 space-y-4 shadow-2xl text-center"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between">
-              <span className="text-xs font-bold text-[#2563EB] dark:text-sky-300">
-                Download Smart Store App
-              </span>
-              <button
-                type="button"
-                onClick={() => setShowGuide(false)}
-                className="min-h-[34px] min-w-[34px] rounded-full text-slate-400 hover:bg-sky-50 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
-                aria-label="Close install instructions"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="flex flex-col items-center gap-2.5 pt-1">
-              <img
-                src="/pwa-512x512.png"
-                alt="Smart Store App Icon"
-                className="w-20 h-20 rounded-3xl shadow-lg border-2 border-white dark:border-slate-700"
-              />
-              <h3 className="font-display text-xl font-extrabold text-slate-900 dark:text-white">
-                Smart Store
-              </h3>
-              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                {isIOS
-                  ? 'Add Smart Store to your iPhone or iPad home screen with this app logo:'
-                  : 'Install Smart Store directly onto your device home screen or desktop with this app logo:'}
-              </p>
-            </div>
-
-            {isIOS ? (
-              <div className="clay-inset rounded-2xl p-4 text-left text-xs sm:text-sm text-slate-700 dark:text-slate-300 space-y-2">
-                <p className="flex items-center gap-2">
-                  <Share className="w-4 h-4 text-[#2563EB] shrink-0" />
-                  <span>
-                    1. Tap the <strong>Share</strong> button in Safari toolbar.
-                  </span>
-                </p>
-                <p>
-                  2. Scroll down and tap <strong>Add to Home Screen</strong>.
-                </p>
-              </div>
-            ) : (
-              <div className="clay-inset rounded-2xl p-4 text-left text-xs sm:text-sm text-slate-700 dark:text-slate-300 space-y-2">
-                <p>
-                  1. Open your browser menu (<strong>⋮</strong> on Android Chrome or the install icon in desktop address bar).
-                </p>
-                <p>
-                  2. Tap <strong>Install app</strong> or <strong>Add to Home screen</strong>.
-                </p>
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setShowGuide(false)}
-              className="btn-flow-water w-full min-h-[44px] rounded-full font-semibold text-sm cursor-pointer"
-            >
-              Got it
-            </button>
-          </div>
-        </div>
-      )}
-    </>
+  return (
+    <button
+      type="button"
+      disabled={installing}
+      onClick={handleInstallClick}
+      className={`btn-flow-water min-h-[46px] px-4 rounded-full text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-70 ${className}`}
+    >
+      <img
+        src={APP_LOGO_SRC}
+        alt="Smart Store app logo"
+        className="w-6 h-6 rounded-lg object-cover border border-white/75 shrink-0 bg-[#F2F2F2]"
+      />
+      <Download className="w-4 h-4 shrink-0" />
+      <span>{installing ? 'Installing...' : 'Install App'}</span>
+    </button>
   );
 };
 

@@ -12,7 +12,13 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'icon.svg'],
+        includeAssets: [
+          'favicon.ico',
+          'apple-touch-icon.png',
+          'pwa-192x192.png',
+          'pwa-512x512.png',
+          'pwa-maskable-512x512.png',
+        ],
         manifest: {
           id: '/',
           name: 'Smart Store Price Manager',
@@ -20,7 +26,7 @@ export default defineConfig(() => {
           description:
             'Mobile-first real-time store product catalog, price manager, and weight calculator.',
           theme_color: '#2874F0',
-          background_color: '#EAF4FF',
+          background_color: '#F2F2F2',
           display: 'standalone',
           start_url: '/',
           scope: '/',

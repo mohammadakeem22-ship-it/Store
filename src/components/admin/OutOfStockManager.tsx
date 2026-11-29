@@ -11,7 +11,7 @@ interface OutOfStockManagerProps {
 }
 
 export const OutOfStockManager: React.FC<OutOfStockManagerProps> = ({ onBack }) => {
-  const { user, products, pushToast } = useStore();
+  const { products, pushToast } = useStore();
   const [searchQuery, setSearchQuery] = useState('');
   const [stockFilter, setStockFilter] = useState<'all' | 'out' | 'in'>('all');
   const [updatingId, setUpdatingId] = useState<string | null>(null);
@@ -35,11 +35,11 @@ export const OutOfStockManager: React.FC<OutOfStockManagerProps> = ({ onBack }) 
   }, [products, searchQuery, stockFilter]);
 
   const handleToggleStock = async (product: StoreProduct) => {
-    if (!user || updatingId) return;
+    if (updatingId) return;
     const nextInStock = product.inStock === false;
     setUpdatingId(product.id);
     try {
-      await updateProductStockStatus(product.id, nextInStock, user);
+      await updateProductStockStatus(product.id, nextInStock);
       pushToast({
         title: `${product.name} marked ${nextInStock ? 'In Stock' : 'Out of Stock'}`,
         tone: nextInStock ? 'success' : 'warning',

@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { Delete, KeyRound, Lock, ShieldAlert } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
+import { PWAInstallButton } from '../PWAInstallButton';
 
 export const PasscodeGate: React.FC = () => {
-  const { user, setAdminUnlockToken, pushToast } = useStore();
+  const { setAdminUnlockToken, pushToast } = useStore();
   const [passcode, setPasscode] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -21,17 +22,15 @@ export const PasscodeGate: React.FC = () => {
 
   const handleSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!user || !passcode.trim() || submitting) return;
+    if (!passcode.trim() || submitting) return;
 
     setSubmitting(true);
     setErrorMsg(null);
     try {
-      const idToken = await user.getIdToken();
       const res = await fetch('/api/admin/verify-passcode', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${idToken}`,
         },
         body: JSON.stringify({ passcode: passcode.trim() }),
       });
@@ -155,6 +154,10 @@ export const PasscodeGate: React.FC = () => {
               {submitting ? 'Verifying...' : 'Unlock Settings'}
             </button>
           </form>
+
+          <div className="pt-2 border-t border-sky-100/80 dark:border-slate-800/80 flex justify-center">
+            <PWAInstallButton className="w-full min-h-[48px]" />
+          </div>
         </div>
       </div>
     </div>

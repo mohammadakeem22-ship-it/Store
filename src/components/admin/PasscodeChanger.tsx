@@ -7,7 +7,7 @@ interface PasscodeChangerProps {
 }
 
 export const PasscodeChanger: React.FC<PasscodeChangerProps> = ({ onBack }) => {
-  const { user, adminUnlockToken, setAdminUnlockToken, pushToast } = useStore();
+  const { adminUnlockToken, setAdminUnlockToken, pushToast } = useStore();
   const [currentPasscode, setCurrentPasscode] = useState('');
   const [newPasscode, setNewPasscode] = useState('');
   const [confirmPasscode, setConfirmPasscode] = useState('');
@@ -16,7 +16,7 @@ export const PasscodeChanger: React.FC<PasscodeChangerProps> = ({ onBack }) => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user || !adminUnlockToken || saving) return;
+    if (!adminUnlockToken || saving) return;
 
     setErrorMsg(null);
     if (newPasscode.trim().length < 4 || newPasscode.trim().length > 20) {
@@ -30,12 +30,10 @@ export const PasscodeChanger: React.FC<PasscodeChangerProps> = ({ onBack }) => {
 
     setSaving(true);
     try {
-      const idToken = await user.getIdToken();
       const res = await fetch('/api/admin/change-passcode', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${idToken}`,
           'X-Admin-Unlock-Token': adminUnlockToken,
         },
         body: JSON.stringify({

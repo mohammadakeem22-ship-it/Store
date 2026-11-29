@@ -5,33 +5,15 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
-import { createRemoteJWKSet, jwtVerify } from 'jose';
+import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import { createServer as createViteServer } from 'vite';
 
 const PORT = 3000;
-const ADMIN_EMAIL = 'mohammadakeem22@gmail.com';
 const DATA_DIR = path.resolve(process.cwd(), '.data');
 const PASSCODE_FILE = path.join(DATA_DIR, 'admin-passcode.hash.json');
 const WORKERS_FILE = path.join(DATA_DIR, 'worker-links.json');
 const CATALOG_CACHE_FILE = path.join(DATA_DIR, 'catalog-cache.json');
 const UNLOCK_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
-
-// Load Firebase projectId from firebase-applet-config.json
-function getFirebaseProjectId(): string {
-  const cfgPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
-  const raw = fs.readFileSync(cfgPath, 'utf-8');
-  const parsed = JSON.parse(raw) as { projectId?: string };
-  if (!parsed.projectId) {
-    throw new Error('Missing projectId in firebase-applet-config.json');
-  }
-  return parsed.projectId;
-}
-
-const FIREBASE_PROJECT_ID = getFirebaseProjectId();
-const FIREBASE_JWKS = createRemoteJWKSet(
-  new URL('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com')
-);
 
 const SESSION_SIGNING_SECRET =
   process.env.SESSION_SECRET && process.env.SESSION_SECRET.length >= 16
@@ -187,15 +169,13 @@ function findWorkerByToken(rawToken: string): StoredWorkerLink | null {
 }
 
 interface UnlockTokenPayload {
-  uid: string;
-  email: string;
+  role: 'admin';
   exp: number;
 }
 
-function signUnlockToken(uid: string, email: string): string {
+function signUnlockToken(): string {
   const payload: UnlockTokenPayload = {
-    uid,
-    email,
+    role: 'admin',
     exp: Date.now() + UNLOCK_TTL_MS,
   };
   const encoded = Buffer.from(JSON.stringify(payload), 'utf-8').toString('base64url');
@@ -203,7 +183,7 @@ function signUnlockToken(uid: string, email: string): string {
   return `${encoded}.${sig}`;
 }
 
-function verifyUnlockToken(token: string, expectedUid: string): boolean {
+function verifyUnlockToken(token: string): boolean {
   const parts = token.split('.');
   if (parts.length !== 2) return false;
   const [encoded, sig] = parts;
@@ -217,7 +197,7 @@ function verifyUnlockToken(token: string, expectedUid: string): boolean {
 
   try {
     const payload = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf-8')) as UnlockTokenPayload;
-    if (payload.uid !== expectedUid) return false;
+    if (payload.role !== 'admin') return false;
     if (typeof payload.exp !== 'number' || Date.now() > payload.exp) return false;
     return true;
   } catch {
@@ -451,55 +431,26 @@ async function refineSearchWithGoogleGrounding(
   }
 }
 
-interface AuthenticatedRequest extends Request {
-  firebaseUser?: {
-    uid: string;
-    email: string;
-    emailVerified: boolean;
-  };
+function extractUnlockToken(req: Request): string {
+  const headerToken =
+    typeof req.headers['x-admin-unlock-token'] === 'string'
+      ? req.headers['x-admin-unlock-token'].trim()
+      : '';
+  if (headerToken) return headerToken;
+  const authHeader = req.headers.authorization;
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    return authHeader.slice('Bearer '.length).trim();
+  }
+  return '';
 }
 
-async function requireVerifiedAdmin(
-  req: AuthenticatedRequest,
-  res: Response,
-  next: NextFunction
-): Promise<void> {
-  const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    res.status(401).json({ error: 'Authentication required.' });
+function requireAdminUnlockToken(req: Request, res: Response, next: NextFunction): void {
+  const token = extractUnlockToken(req);
+  if (!token || !verifyUnlockToken(token)) {
+    res.status(403).json({ error: 'Unlock Admin Settings with your passcode first.' });
     return;
   }
-  const token = authHeader.slice('Bearer '.length).trim();
-  if (!token) {
-    res.status(401).json({ error: 'Invalid authentication token.' });
-    return;
-  }
-
-  try {
-    const { payload } = await jwtVerify(token, FIREBASE_JWKS, {
-      issuer: `https://securetoken.google.com/${FIREBASE_PROJECT_ID}`,
-      audience: FIREBASE_PROJECT_ID,
-    });
-
-    const uid = typeof payload.sub === 'string' ? payload.sub : '';
-    const email = typeof payload.email === 'string' ? payload.email : '';
-    const emailVerified = payload.email_verified === true;
-
-    if (!uid || !email || !emailVerified) {
-      res.status(403).json({ error: 'Verified Google account required.' });
-      return;
-    }
-
-    if (email.toLowerCase() !== ADMIN_EMAIL.toLowerCase()) {
-      res.status(403).json({ error: 'Admin privileges required.' });
-      return;
-    }
-
-    req.firebaseUser = { uid, email, emailVerified };
-    next();
-  } catch {
-    res.status(401).json({ error: 'Expired or invalid Firebase ID token.' });
-  }
+  next();
 }
 
 async function startServer(): Promise<void> {
@@ -514,112 +465,73 @@ async function startServer(): Promise<void> {
     res.json({ ok: true });
   });
 
-  app.post(
-    '/api/admin/verify-passcode',
-    requireVerifiedAdmin,
-    (req: AuthenticatedRequest, res: Response) => {
-      const user = req.firebaseUser!;
-      if (!checkRateLimit(user.uid)) {
-        res.status(429).json({ error: 'Too many incorrect attempts. Try again in 5 minutes.' });
-        return;
-      }
-
-      const rawPasscode = typeof req.body?.passcode === 'string' ? req.body.passcode.trim() : '';
-      if (!rawPasscode || rawPasscode.length > 32) {
-        res.status(400).json({ error: 'Enter a valid passcode.' });
-        return;
-      }
-
-      const record = getOrInitializePasscodeRecord();
-      if (!verifyPasscodeHash(rawPasscode, record)) {
-        res.status(403).json({ error: 'Incorrect admin passcode.' });
-        return;
-      }
-
-      verifyAttempts.delete(user.uid);
-      const unlockToken = signUnlockToken(user.uid, user.email);
-      res.json({
-        unlocked: true,
-        unlockToken,
-        expiresInMs: UNLOCK_TTL_MS,
-      });
+  app.post('/api/admin/verify-passcode', (req: Request, res: Response) => {
+    const rateKey = req.ip || 'unknown';
+    if (!checkRateLimit(rateKey)) {
+      res.status(429).json({ error: 'Too many incorrect attempts. Try again in 5 minutes.' });
+      return;
     }
-  );
 
-  app.post(
-    '/api/admin/verify-unlock-token',
-    requireVerifiedAdmin,
-    (req: AuthenticatedRequest, res: Response) => {
-      const user = req.firebaseUser!;
-      const token = typeof req.headers['x-admin-unlock-token'] === 'string'
-        ? req.headers['x-admin-unlock-token']
-        : '';
-      if (!token || !verifyUnlockToken(token, user.uid)) {
-        res.status(403).json({ unlocked: false });
-        return;
-      }
-      res.json({ unlocked: true });
+    const rawPasscode = typeof req.body?.passcode === 'string' ? req.body.passcode.trim() : '';
+    if (!rawPasscode || rawPasscode.length > 32) {
+      res.status(400).json({ error: 'Enter a valid passcode.' });
+      return;
     }
-  );
 
-  app.post(
-    '/api/admin/change-passcode',
-    requireVerifiedAdmin,
-    (req: AuthenticatedRequest, res: Response) => {
-      const user = req.firebaseUser!;
-      const unlockToken = typeof req.headers['x-admin-unlock-token'] === 'string'
-        ? req.headers['x-admin-unlock-token']
-        : '';
-      if (!unlockToken || !verifyUnlockToken(unlockToken, user.uid)) {
-        res.status(403).json({ error: 'Unlock Admin Settings first before changing passcode.' });
-        return;
-      }
-
-      const currentPasscode =
-        typeof req.body?.currentPasscode === 'string' ? req.body.currentPasscode.trim() : '';
-      const newPasscode =
-        typeof req.body?.newPasscode === 'string' ? req.body.newPasscode.trim() : '';
-
-      if (!currentPasscode || !newPasscode) {
-        res.status(400).json({ error: 'Both current and new passcodes are required.' });
-        return;
-      }
-
-      if (newPasscode.length < 4 || newPasscode.length > 20) {
-        res.status(400).json({ error: 'New passcode must be between 4 and 20 characters.' });
-        return;
-      }
-
-      const record = getOrInitializePasscodeRecord();
-      if (!verifyPasscodeHash(currentPasscode, record)) {
-        res.status(403).json({ error: 'Current passcode is incorrect.' });
-        return;
-      }
-
-      saveCustomPasscode(newPasscode);
-      const refreshedToken = signUnlockToken(user.uid, user.email);
-      res.json({
-        updated: true,
-        unlockToken: refreshedToken,
-      });
+    const record = getOrInitializePasscodeRecord();
+    if (!verifyPasscodeHash(rawPasscode, record)) {
+      res.status(403).json({ error: 'Incorrect admin passcode.' });
+      return;
     }
-  );
+
+    verifyAttempts.delete(rateKey);
+    const unlockToken = signUnlockToken();
+    res.json({
+      unlocked: true,
+      unlockToken,
+      expiresInMs: UNLOCK_TTL_MS,
+    });
+  });
+
+  app.post('/api/admin/verify-unlock-token', requireAdminUnlockToken, (_req: Request, res: Response) => {
+    res.json({ unlocked: true });
+  });
+
+  app.post('/api/admin/change-passcode', requireAdminUnlockToken, (req: Request, res: Response) => {
+    const currentPasscode =
+      typeof req.body?.currentPasscode === 'string' ? req.body.currentPasscode.trim() : '';
+    const newPasscode =
+      typeof req.body?.newPasscode === 'string' ? req.body.newPasscode.trim() : '';
+
+    if (!currentPasscode || !newPasscode) {
+      res.status(400).json({ error: 'Both current and new passcodes are required.' });
+      return;
+    }
+
+    if (newPasscode.length < 4 || newPasscode.length > 20) {
+      res.status(400).json({ error: 'New passcode must be between 4 and 20 characters.' });
+      return;
+    }
+
+    const record = getOrInitializePasscodeRecord();
+    if (!verifyPasscodeHash(currentPasscode, record)) {
+      res.status(403).json({ error: 'Current passcode is incorrect.' });
+      return;
+    }
+
+    saveCustomPasscode(newPasscode);
+    const refreshedToken = signUnlockToken();
+    res.json({
+      updated: true,
+      unlockToken: refreshedToken,
+    });
+  });
 
   app.post(
     '/api/google/find-product-images',
-    requireVerifiedAdmin,
-    async (req: AuthenticatedRequest, res: Response) => {
-      const user = req.firebaseUser!;
-      const unlockToken =
-        typeof req.headers['x-admin-unlock-token'] === 'string'
-          ? req.headers['x-admin-unlock-token']
-          : '';
-      if (!unlockToken || !verifyUnlockToken(unlockToken, user.uid)) {
-        res.status(403).json({ error: 'Unlock Admin Settings to search for product images.' });
-        return;
-      }
-
-      if (!checkSearchRateLimit(user.uid)) {
+    requireAdminUnlockToken,
+    async (req: Request, res: Response) => {
+      if (!checkSearchRateLimit(req.ip || 'admin')) {
         res.status(429).json({ error: 'Search rate limit reached. Please wait a few minutes.' });
         return;
       }
@@ -693,18 +605,8 @@ async function startServer(): Promise<void> {
 
   app.post(
     '/api/google/fetch-image',
-    requireVerifiedAdmin,
-    async (req: AuthenticatedRequest, res: Response) => {
-      const user = req.firebaseUser!;
-      const unlockToken =
-        typeof req.headers['x-admin-unlock-token'] === 'string'
-          ? req.headers['x-admin-unlock-token']
-          : '';
-      if (!unlockToken || !verifyUnlockToken(unlockToken, user.uid)) {
-        res.status(403).json({ error: 'Unlock Admin Settings to select product images.' });
-        return;
-      }
-
+    requireAdminUnlockToken,
+    async (req: Request, res: Response) => {
       const rawUrl = typeof req.body?.imageUrl === 'string' ? req.body.imageUrl.trim() : '';
       const validUrl = isAllowedImageUrl(rawUrl);
       if (!validUrl) {
@@ -749,37 +651,23 @@ async function startServer(): Promise<void> {
     }
   );
 
-  // Sync latest Firestore catalog from verified admin session for special worker links
-  app.post(
-    '/api/admin/sync-catalog',
-    requireVerifiedAdmin,
-    (req: AuthenticatedRequest, res: Response) => {
-      const categories = Array.isArray(req.body?.categories) ? req.body.categories.slice(0, 200) : [];
-      const products = Array.isArray(req.body?.products) ? req.body.products.slice(0, 2000) : [];
-      saveCatalogCache({
-        categories,
-        products,
-        updatedAt: new Date().toISOString(),
-      });
-      res.json({ ok: true });
-    }
-  );
+  // Sync latest Firestore catalog from passcode-unlocked admin session for special worker links
+  app.post('/api/admin/sync-catalog', requireAdminUnlockToken, (req: Request, res: Response) => {
+    const categories = Array.isArray(req.body?.categories) ? req.body.categories.slice(0, 200) : [];
+    const products = Array.isArray(req.body?.products) ? req.body.products.slice(0, 2000) : [];
+    saveCatalogCache({
+      categories,
+      products,
+      updatedAt: new Date().toISOString(),
+    });
+    res.json({ ok: true });
+  });
 
   // Generate or rotate a special unguessable worker access link
   app.post(
     '/api/admin/workers/generate-link',
-    requireVerifiedAdmin,
-    (req: AuthenticatedRequest, res: Response) => {
-      const user = req.firebaseUser!;
-      const unlockToken =
-        typeof req.headers['x-admin-unlock-token'] === 'string'
-          ? req.headers['x-admin-unlock-token']
-          : '';
-      if (!unlockToken || !verifyUnlockToken(unlockToken, user.uid)) {
-        res.status(403).json({ error: 'Unlock Admin Settings to generate worker links.' });
-        return;
-      }
-
+    requireAdminUnlockToken,
+    (req: Request, res: Response) => {
       const workerId =
         typeof req.body?.workerId === 'string' ? req.body.workerId.trim().slice(0, 64) : '';
       const displayName =
@@ -815,18 +703,8 @@ async function startServer(): Promise<void> {
   // Enable / disable or update worker metadata on server link registry
   app.post(
     '/api/admin/workers/set-status',
-    requireVerifiedAdmin,
-    (req: AuthenticatedRequest, res: Response) => {
-      const user = req.firebaseUser!;
-      const unlockToken =
-        typeof req.headers['x-admin-unlock-token'] === 'string'
-          ? req.headers['x-admin-unlock-token']
-          : '';
-      if (!unlockToken || !verifyUnlockToken(unlockToken, user.uid)) {
-        res.status(403).json({ error: 'Unlock Admin Settings to update worker status.' });
-        return;
-      }
-
+    requireAdminUnlockToken,
+    (req: Request, res: Response) => {
       const workerId =
         typeof req.body?.workerId === 'string' ? req.body.workerId.trim().slice(0, 64) : '';
       if (!workerId || !/^[a-zA-Z0-9_-]+$/.test(workerId)) {
@@ -861,18 +739,8 @@ async function startServer(): Promise<void> {
   // Revoke and remove worker link
   app.delete(
     '/api/admin/workers/:workerId',
-    requireVerifiedAdmin,
-    (req: AuthenticatedRequest, res: Response) => {
-      const user = req.firebaseUser!;
-      const unlockToken =
-        typeof req.headers['x-admin-unlock-token'] === 'string'
-          ? req.headers['x-admin-unlock-token']
-          : '';
-      if (!unlockToken || !verifyUnlockToken(unlockToken, user.uid)) {
-        res.status(403).json({ error: 'Unlock Admin Settings to delete workers.' });
-        return;
-      }
-
+    requireAdminUnlockToken,
+    (req: Request, res: Response) => {
       const workerId = String(req.params.workerId || '').trim().slice(0, 64);
       if (!workerId || !/^[a-zA-Z0-9_-]+$/.test(workerId)) {
         res.status(400).json({ error: 'Invalid worker ID.' });

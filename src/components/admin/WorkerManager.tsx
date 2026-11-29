@@ -24,7 +24,6 @@ interface WorkerManagerProps {
 
 export const WorkerManager: React.FC<WorkerManagerProps> = ({ onBack }) => {
   const {
-    user,
     adminUnlockToken,
     workers,
     generatedWorkerLinks,
@@ -81,16 +80,14 @@ export const WorkerManager: React.FC<WorkerManagerProps> = ({ onBack }) => {
     contactInfo: string;
     active: boolean;
   }): Promise<string> => {
-    if (!user || !adminUnlockToken) {
+    if (!adminUnlockToken) {
       throw new Error('Admin unlock session expired. Lock and re-enter passcode.');
     }
 
-    const idToken = await user.getIdToken();
     const res = await fetch('/api/admin/workers/generate-link', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${idToken}`,
         'x-admin-unlock-token': adminUnlockToken,
       },
       body: JSON.stringify(payload),
@@ -106,7 +103,7 @@ export const WorkerManager: React.FC<WorkerManagerProps> = ({ onBack }) => {
 
   const handleSubmitNewWorker = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user || submitting) return;
+    if (!adminUnlockToken || submitting) return;
 
     const cleanName = displayName.trim();
     const cleanStation = stationLabel.trim();
@@ -130,8 +127,7 @@ export const WorkerManager: React.FC<WorkerManagerProps> = ({ onBack }) => {
           contactInfo: cleanContact,
           active: true,
         },
-        null,
-        user
+        null
       );
 
       const url = await requestSpecialLinkFromServer({
@@ -166,7 +162,7 @@ export const WorkerManager: React.FC<WorkerManagerProps> = ({ onBack }) => {
   };
 
   const handleRotateWorkerLink = async (worker: WorkerAccount) => {
-    if (!user || busyWorkerId) return;
+    if (!adminUnlockToken || busyWorkerId) return;
     setBusyWorkerId(worker.id);
     try {
       const url = await requestSpecialLinkFromServer({
@@ -203,7 +199,7 @@ export const WorkerManager: React.FC<WorkerManagerProps> = ({ onBack }) => {
   };
 
   const handleToggleWorkerStatus = async (worker: WorkerAccount) => {
-    if (!user || !adminUnlockToken || busyWorkerId) return;
+    if (!adminUnlockToken || busyWorkerId) return;
     setBusyWorkerId(worker.id);
     const nextActive = !worker.active;
 
@@ -215,16 +211,13 @@ export const WorkerManager: React.FC<WorkerManagerProps> = ({ onBack }) => {
           contactInfo: worker.email || '',
           active: nextActive,
         },
-        worker,
-        user
+        worker
       );
 
-      const idToken = await user.getIdToken();
       await fetch('/api/admin/workers/set-status', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${idToken}`,
           'x-admin-unlock-token': adminUnlockToken,
         },
         body: JSON.stringify({
@@ -255,16 +248,14 @@ export const WorkerManager: React.FC<WorkerManagerProps> = ({ onBack }) => {
   };
 
   const handleDeleteWorker = async () => {
-    if (!confirmDeleteWorker || !user || !adminUnlockToken || busyWorkerId) return;
+    if (!confirmDeleteWorker || !adminUnlockToken || busyWorkerId) return;
     const target = confirmDeleteWorker;
     setBusyWorkerId(target.id);
     try {
       await deleteWorkerRecord(target.id);
-      const idToken = await user.getIdToken();
       await fetch(`/api/admin/workers/${encodeURIComponent(target.id)}`, {
         method: 'DELETE',
         headers: {
-          Authorization: `Bearer ${idToken}`,
           'x-admin-unlock-token': adminUnlockToken,
         },
       });

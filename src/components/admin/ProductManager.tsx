@@ -33,7 +33,7 @@ interface ProductManagerProps {
 }
 
 export const ProductManager: React.FC<ProductManagerProps> = ({ onBack }) => {
-  const { user, categories, products, pushToast } = useStore();
+  const { categories, products, pushToast } = useStore();
 
   const [editingProduct, setEditingProduct] = useState<StoreProduct | null>(null);
   const [name, setName] = useState('');
@@ -87,7 +87,7 @@ export const ProductManager: React.FC<ProductManagerProps> = ({ onBack }) => {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user || saving) return;
+    if (saving) return;
 
     const selectedCategory = categories.find((c) => c.id === activeCategoryId);
     if (!selectedCategory) {
@@ -121,10 +121,10 @@ export const ProductManager: React.FC<ProductManagerProps> = ({ onBack }) => {
       };
 
       if (editingProduct) {
-        await updateProductDetails(editingProduct, payload, user);
+        await updateProductDetails(editingProduct, payload);
         pushToast({ title: `Updated "${name.trim()}"`, tone: 'success' });
       } else {
-        await createProduct(payload, user);
+        await createProduct(payload);
         pushToast({ title: `Added "${name.trim()}" to store`, tone: 'success' });
       }
       resetForm();
